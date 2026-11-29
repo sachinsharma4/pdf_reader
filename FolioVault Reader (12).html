@@ -1,0 +1,3545 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="paper">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>FolioVault Reader</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Lucide Icons (with graceful offline/blocked fallback) -->
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+
+  <!-- PDF.js v3.11.174 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+  <style>
+    :root {
+      --sat: env(safe-area-inset-top, 0px);
+      --sab: env(safe-area-inset-bottom, 0px);
+
+      --bg-app: #F1F5F9;
+      --bg-surface: #FFFFFF;
+      --bg-elevated: #F8FAFC;
+      --text-primary: #0F172A;
+      --text-muted: #64748B;
+      --border-subtle: #E2E8F0;
+      --accent: #2563EB;
+      --accent-soft: #EFF6FF;
+      --canvas-filter: none;
+      --canvas-bg: #FFFFFF;
+    }
+
+    html[data-theme="sepia"] {
+      --bg-app: #F4EFE6;
+      --bg-surface: #FAF6EE;
+      --bg-elevated: #EAE2D3;
+      --text-primary: #2C241B;
+      --text-muted: #6E5F4F;
+      --border-subtle: #DFD5C3;
+      --accent: #9A5B13;
+      --accent-soft: #F7EBDC;
+      --canvas-filter: sepia(0.22) contrast(0.97) brightness(0.98);
+      --canvas-bg: #FCF9F2;
+    }
+
+    html[data-theme="night"] {
+      --bg-app: #0B0F17;
+      --bg-surface: #111827;
+      --bg-elevated: #1E293B;
+      --text-primary: #F1F5F9;
+      --text-muted: #94A3B8;
+      --border-subtle: #1F2937;
+      --accent: #60A5FA;
+      --accent-soft: rgba(96, 165, 250, 0.14);
+      --canvas-filter: invert(0.88) hue-rotate(180deg) contrast(0.94);
+      --canvas-bg: #FFFFFF;
+    }
+
+    html[data-theme="eink"] {
+      --bg-app: #EAE5DA;
+      --bg-surface: #F4F1EA;
+      --bg-elevated: #E3DDD0;
+      --text-primary: #111111;
+      --text-muted: #4A463F;
+      --border-subtle: #C9C2B3;
+      --accent: #111111;
+      --accent-soft: #E5DFD2;
+      --canvas-filter: grayscale(100%) contrast(1.18) brightness(0.98);
+      --canvas-bg: #F4F1EA;
+    }
+
+    html[data-theme="bw"] {
+      --bg-app: #E5E5E5;
+      --bg-surface: #FFFFFF;
+      --bg-elevated: #F2F2F2;
+      --text-primary: #000000;
+      --text-muted: #525252;
+      --border-subtle: #BDBDBD;
+      --accent: #000000;
+      --accent-soft: #EAEAEA;
+      --canvas-filter: grayscale(100%) contrast(1.24);
+      --canvas-bg: #FFFFFF;
+    }
+
+    html, body {
+      height: 100dvh;
+      max-height: 100dvh;
+      overflow: hidden;
+      overscroll-behavior: none;
+      -webkit-tap-highlight-color: transparent;
+      background-color: var(--bg-app);
+      color: var(--text-primary);
+    }
+
+    .safe-top {
+      padding-top: var(--sat);
+    }
+
+    .safe-bottom {
+      padding-bottom: var(--sab);
+    }
+
+    .touch-target {
+      min-width: 44px;
+      min-height: 44px;
+    }
+
+    .lucide-icon {
+      width: 18px;
+      height: 18px;
+      stroke-width: 2;
+      flex-shrink: 0;
+      display: inline-block;
+      vertical-align: middle;
+    }
+
+    .lucide-icon-sm {
+      width: 15px;
+      height: 15px;
+      stroke-width: 2;
+      flex-shrink: 0;
+      display: inline-block;
+      vertical-align: middle;
+    }
+
+    .lucide-icon-lg {
+      width: 28px;
+      height: 28px;
+      stroke-width: 1.85;
+      flex-shrink: 0;
+      display: inline-block;
+      vertical-align: middle;
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.45);
+      border-radius: 9999px;
+    }
+
+    .page-sheet-shadow {
+      box-shadow: 0 12px 30px -8px rgba(2, 6, 23, 0.18), 0 4px 12px -2px rgba(2, 6, 23, 0.08);
+    }
+
+    html[data-theme="eink"] .page-sheet-shadow,
+    html[data-theme="bw"] .page-sheet-shadow {
+      box-shadow: 0 2px 0 1px var(--border-subtle);
+    }
+
+    /* Pure block-flow 2D scroll viewport (never flex-centered so left edge never clips on zoom) */
+    #scrollViewport {
+      display: block;
+      text-align: center;
+      overflow: auto;
+      position: relative;
+      width: 100%;
+      height: 100%;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+      touch-action: none;
+      perspective: 1400px;
+    }
+
+    /* Exact layout box inside scrollViewport; margin-left stays >= 0 for left-safe scrolling */
+    #pageSpacer {
+      position: relative;
+      display: inline-block;
+      text-align: left;
+      box-sizing: border-box;
+      margin-top: 0;
+      margin-bottom: 0;
+      margin-left: 0;
+      margin-right: 0;
+    }
+
+    /* Live transform anchor for pinch-to-zoom and 3D/slide page transitions */
+    #canvasFrame {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      transform-origin: 0 0;
+      transform-style: preserve-3d;
+      backface-visibility: hidden;
+      will-change: transform, opacity;
+    }
+
+    #pdfCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      background-color: var(--canvas-bg);
+      filter: var(--canvas-filter);
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    @keyframes flipOutForward {
+      0% { transform: rotateY(0deg) scale(1); opacity: 1; }
+      100% { transform: rotateY(-76deg) scale(0.97); opacity: 0.15; }
+    }
+
+    @keyframes flipInForward {
+      0% { transform: rotateY(42deg) scale(0.98); opacity: 0.25; }
+      100% { transform: rotateY(0deg) scale(1); opacity: 1; }
+    }
+
+    @keyframes flipOutBackward {
+      0% { transform: rotateY(0deg) scale(1); opacity: 1; }
+      100% { transform: rotateY(76deg) scale(0.97); opacity: 0.15; }
+    }
+
+    @keyframes flipInBackward {
+      0% { transform: rotateY(-42deg) scale(0.98); opacity: 0.25; }
+      100% { transform: rotateY(0deg) scale(1); opacity: 1; }
+    }
+
+    @keyframes slideOutLeft {
+      0% { transform: translateX(0); opacity: 1; }
+      100% { transform: translateX(-28px); opacity: 0.12; }
+    }
+
+    @keyframes slideInRight {
+      0% { transform: translateX(28px); opacity: 0.15; }
+      100% { transform: translateX(0); opacity: 1; }
+    }
+
+    @keyframes slideOutRight {
+      0% { transform: translateX(0); opacity: 1; }
+      100% { transform: translateX(28px); opacity: 0.12; }
+    }
+
+    @keyframes slideInLeft {
+      0% { transform: translateX(-28px); opacity: 0.15; }
+      100% { transform: translateX(0); opacity: 1; }
+    }
+
+    @keyframes einkRefreshFlash {
+      0% { filter: var(--canvas-filter) brightness(0.66) contrast(1.4); }
+      45% { filter: var(--canvas-filter) brightness(1.12) contrast(0.86); }
+      100% { filter: var(--canvas-filter); }
+    }
+
+    .anim-flip-out-next { animation: flipOutForward 0.2s cubic-bezier(0.32, 0, 0.67, 1) forwards; }
+    .anim-flip-in-next { animation: flipInForward 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .anim-flip-out-prev { animation: flipOutBackward 0.2s cubic-bezier(0.32, 0, 0.67, 1) forwards; }
+    .anim-flip-in-prev { animation: flipInBackward 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+    .anim-slide-out-next { animation: slideOutLeft 0.15s ease-out forwards; }
+    .anim-slide-in-next { animation: slideInRight 0.19s ease-out forwards; }
+    .anim-slide-out-prev { animation: slideOutRight 0.15s ease-out forwards; }
+    .anim-slide-in-prev { animation: slideInLeft 0.19s ease-out forwards; }
+
+    .anim-eink-flash { animation: einkRefreshFlash 0.24s steps(2, end); }
+
+    /* Gesture Fullscreen mode: hides chrome for pure gesture-driven reading */
+    html.gesture-fullscreen #appHeader,
+    html.gesture-fullscreen #mobileBottomNav,
+    html.gesture-fullscreen #floatingReaderBar,
+    html.gesture-fullscreen #zoomEdgeBar {
+      display: none !important;
+    }
+
+    html.gesture-fullscreen #libraryPanel {
+      display: none !important;
+    }
+
+    html.gesture-fullscreen #readerPanel {
+      display: flex !important;
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      z-index: 40;
+    }
+
+    html.gesture-fullscreen #scrollViewport {
+      padding-top: var(--sat);
+      padding-bottom: var(--sab);
+    }
+
+    @keyframes sheetSlideUp {
+      from { transform: translateY(100%); }
+      to { transform: translateY(0); }
+    }
+    .animate-sheet-up {
+      animation: sheetSlideUp 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+  </style>
+</head>
+<body class="font-sans antialiased flex flex-col">
+
+  <!-- Hidden Native PDF File Input -->
+  <input type="file" id="pdfFileInput" accept="application/pdf,.pdf" multiple class="hidden" />
+
+  <!-- ===================================================================== -->
+  <!-- TOP HEADER                                                            -->
+  <!-- ===================================================================== -->
+  <header id="appHeader" class="safe-top shrink-0 z-30 w-full max-w-full overflow-hidden" style="background-color: var(--bg-surface); border-bottom: 1px solid var(--border-subtle);">
+    <div class="h-14 px-2 sm:px-3 lg:px-5 flex items-center justify-between gap-1 sm:gap-2 w-full min-w-0">
+      <!-- Left: Back button, Brand block, or Active Book Title -->
+      <div class="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 overflow-hidden">
+        <button id="headerBackBtn" type="button" aria-label="Back to Library" class="lg:hidden hidden touch-target shrink-0 items-center justify-center rounded-xl transition -ml-1" style="color: var(--text-primary);">
+          <i data-lucide="chevron-left" class="lucide-icon"></i>
+        </button>
+
+        <div id="headerBrandBlock" class="flex items-center gap-2 min-w-0 overflow-hidden">
+          <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center text-white shrink-0 shadow-xs" style="background-color: var(--accent);">
+            <i data-lucide="book-open" class="lucide-icon-sm"></i>
+          </div>
+          <div class="leading-tight min-w-0 overflow-hidden">
+            <span class="font-bold text-sm sm:text-base tracking-tight block truncate">FolioVault Reader</span>
+            <span id="headerThemeSub" class="hidden sm:block text-[11px] font-medium truncate" style="color: var(--text-muted);">Paper • Device Vault</span>
+          </div>
+        </div>
+
+        <div id="headerBookBlock" class="hidden min-w-0 flex-1 overflow-hidden">
+          <h1 id="headerBookTitle" class="text-xs sm:text-sm font-bold truncate">Document.pdf</h1>
+          <p id="headerBookMeta" class="hidden sm:block text-[11px] truncate" style="color: var(--text-muted);">Page 1 of 1</p>
+        </div>
+      </div>
+
+      <!-- Right: Quick Reader Page Nav (Prev / Jump / Next), Bookmark, Display, Source Pill -->
+      <div class="flex items-center gap-0.5 sm:gap-1 shrink-0 min-w-0">
+        <div id="headerPageControls" class="hidden items-center gap-0.5 mr-0.5 shrink-0">
+          <button id="headerPrevBtn" type="button" aria-label="Previous Page" class="touch-target shrink-0 flex items-center justify-center rounded-xl disabled:opacity-30 transition">
+            <i data-lucide="chevron-left" class="lucide-icon-sm"></i>
+          </button>
+          <button id="headerJumpBtn" type="button" title="Jump to page" class="min-h-[38px] shrink-0 px-1.5 sm:px-2.5 rounded-xl text-[11px] sm:text-xs font-semibold whitespace-nowrap transition" style="background-color: var(--bg-elevated);">
+            <span id="headerPageLabel">1 / 1</span>
+          </button>
+          <button id="headerNextBtn" type="button" aria-label="Next Page" class="touch-target shrink-0 flex items-center justify-center rounded-xl disabled:opacity-30 transition">
+            <i data-lucide="chevron-right" class="lucide-icon-sm"></i>
+          </button>
+        </div>
+
+        <button id="headerBookmarkBtn" type="button" aria-label="Toggle Bookmark" title="Bookmark current page" class="hidden touch-target shrink-0 items-center justify-center rounded-xl transition">
+          <i id="headerBookmarkIcon" data-lucide="bookmark" class="lucide-icon-sm"></i>
+        </button>
+
+        <button id="headerDisplayBtn" type="button" aria-label="Display & Flip Settings" title="Display & Flip" class="touch-target shrink-0 flex items-center justify-center rounded-xl transition">
+          <i data-lucide="sun-medium" class="lucide-icon-sm"></i>
+        </button>
+
+        <button id="headerSourceBtn" type="button" class="touch-target shrink-0 px-2 sm:px-2.5 rounded-xl text-xs font-semibold flex items-center gap-1 sm:gap-1.5 max-w-[82px] sm:max-w-[136px] overflow-hidden transition" style="background-color: var(--bg-elevated); border: 1px solid var(--border-subtle);">
+          <i id="sourceModeIcon" data-lucide="hard-drive" class="lucide-icon-sm shrink-0"></i>
+          <span id="sourcePillLabel" class="truncate">Vault</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- MAIN WORKSPACE                                                        -->
+  <!-- ===================================================================== -->
+  <div class="flex-1 flex min-h-0 relative overflow-hidden w-full max-w-full">
+
+    <!-- LIBRARY PANEL -->
+    <aside id="libraryPanel" class="w-full lg:w-96 shrink-0 flex flex-col min-h-0" style="background-color: var(--bg-surface); border-right: 1px solid var(--border-subtle);">
+      <div class="p-3.5 space-y-2.5 shrink-0" style="border-bottom: 1px solid var(--border-subtle);">
+        <div class="grid grid-cols-4 gap-1.5">
+          <button id="addLocalPdfBtn" type="button" class="min-h-[44px] px-2 rounded-xl text-white font-semibold text-xs flex items-center justify-center gap-1 active:scale-[0.98] transition" style="background-color: var(--accent);">
+            <i data-lucide="file-plus-2" class="lucide-icon-sm"></i>
+            <span class="truncate">Add PDF</span>
+          </button>
+
+          <button id="samplePdfBtn" type="button" title="Create Sample Textbook PDF" class="min-h-[44px] px-2 rounded-xl font-semibold text-xs flex items-center justify-center gap-1 active:scale-[0.98] transition" style="background-color: var(--accent-soft); color: var(--accent); border: 1px solid var(--border-subtle);">
+            <i data-lucide="sparkles" class="lucide-icon-sm"></i>
+            <span class="truncate">Sample</span>
+          </button>
+
+          <button id="remoteUrlBtn" type="button" class="min-h-[44px] px-2 rounded-xl font-semibold text-xs flex items-center justify-center gap-1 active:scale-[0.98] transition" style="background-color: var(--bg-elevated); border: 1px solid var(--border-subtle);">
+            <i data-lucide="link-2" class="lucide-icon-sm"></i>
+            <span class="truncate">URL</span>
+          </button>
+
+          <button id="folderSourceBtn" type="button" class="min-h-[44px] px-2 rounded-xl font-semibold text-xs flex items-center justify-center gap-1 active:scale-[0.98] transition" style="background-color: var(--bg-elevated); border: 1px solid var(--border-subtle);">
+            <i data-lucide="folder" class="lucide-icon-sm"></i>
+            <span id="folderActionLabel" class="truncate">Folder</span>
+          </button>
+        </div>
+
+        <div class="relative flex items-center">
+          <i data-lucide="search" class="lucide-icon-sm absolute left-3 pointer-events-none" style="color: var(--text-muted);"></i>
+          <input id="librarySearchInput" type="search" placeholder="Search books by title..." class="w-full h-11 pl-9 pr-3.5 text-sm rounded-xl focus:outline-none select-text" style="background-color: var(--bg-elevated); color: var(--text-primary); border: 1px solid var(--border-subtle);" />
+        </div>
+      </div>
+
+      <!-- Continue Reading Banner -->
+      <div id="continueReadingCardWrap" class="hidden px-3.5 pt-3 shrink-0">
+        <button id="continueReadingBtn" type="button" class="w-full p-3.5 rounded-2xl flex flex-col gap-2 text-left active:scale-[0.99] transition" style="background-color: var(--accent-soft); border: 1px solid var(--border-subtle);">
+          <div class="flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <span class="text-[10px] font-bold uppercase tracking-wider flex items-center gap-1" style="color: var(--accent);">
+                <i data-lucide="play-circle" class="lucide-icon-sm"></i>
+                <span>Continue Reading</span>
+              </span>
+              <span id="continueBookTitle" class="text-sm font-bold truncate block mt-0.5">Book.pdf</span>
+              <span id="continueBookSub" class="text-xs block" style="color: var(--text-muted);">Page 1</span>
+            </div>
+            <span class="min-h-[44px] px-3.5 rounded-xl text-white text-xs font-semibold flex items-center justify-center gap-1 shrink-0" style="background-color: var(--accent);">
+              <i data-lucide="play" class="lucide-icon-sm"></i>
+              <span>Resume</span>
+            </span>
+          </div>
+          <div class="w-full h-1.5 rounded-full overflow-hidden" style="background-color: var(--bg-elevated);">
+            <div id="continueProgressFill" class="h-full rounded-full transition-all duration-300" style="width: 0%; background-color: var(--accent);"></div>
+          </div>
+        </button>
+      </div>
+
+      <!-- Shelf Book List -->
+      <div id="bookListEl" class="flex-1 overflow-y-auto p-3.5 space-y-2.5 pb-24 lg:pb-6"></div>
+    </aside>
+
+    <!-- READER PANEL -->
+    <main id="readerPanel" class="hidden lg:flex flex-1 flex-col min-w-0 min-h-0 relative" style="background-color: var(--bg-app);">
+
+      <!-- Empty State -->
+      <div id="readerEmptyEl" class="flex-1 flex flex-col items-center justify-center p-6 text-center max-w-md mx-auto">
+        <div class="w-16 h-16 rounded-2xl flex items-center justify-center mb-4" style="background-color: var(--accent-soft); color: var(--accent);">
+          <i data-lucide="book-open-check" class="lucide-icon-lg"></i>
+        </div>
+        <h2 class="text-lg font-bold">Ready to Read</h2>
+        <p class="text-sm mt-1.5 leading-relaxed" style="color: var(--text-muted);">
+          Open a PDF from your Device Vault, generate a sample textbook PDF, connect a local OS folder, or load a remote PDF URL or folder.
+        </p>
+        <div class="mt-5 flex flex-wrap items-center justify-center gap-2">
+          <button id="emptyAddBtn" type="button" class="min-h-[44px] px-4 rounded-xl text-white text-sm font-semibold inline-flex items-center gap-1.5 transition" style="background-color: var(--accent);">
+            <i data-lucide="file-plus-2" class="lucide-icon-sm"></i>
+            <span>Add PDF</span>
+          </button>
+          <button id="emptySampleBtn" type="button" class="min-h-[44px] px-4 rounded-xl text-sm font-semibold inline-flex items-center gap-1.5 transition" style="background-color: var(--accent-soft); color: var(--accent); border: 1px solid var(--border-subtle);">
+            <i data-lucide="sparkles" class="lucide-icon-sm"></i>
+            <span>Create Sample PDF</span>
+          </button>
+          <button id="emptyUrlBtn" type="button" class="min-h-[44px] px-4 rounded-xl text-sm font-semibold inline-flex items-center gap-1.5 transition" style="background-color: var(--bg-surface); border: 1px solid var(--border-subtle);">
+            <i data-lucide="link-2" class="lucide-icon-sm"></i>
+            <span>Remote URL</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Pure Block-Flow 2D Scroll Viewport -->
+      <div id="scrollViewport" class="hidden flex-1">
+        <div id="pageSpacer">
+          <div id="canvasFrame">
+            <canvas id="pdfCanvas" class="rounded-md page-sheet-shadow"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Status / Rendering Badge -->
+      <div id="statusBadge" class="hidden fixed lg:absolute top-16 lg:top-3 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full text-xs font-semibold shadow-sm pointer-events-none inline-flex items-center gap-1.5" style="background-color: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-subtle);">
+        <i data-lucide="loader-2" class="lucide-icon-sm animate-spin"></i>
+        <span id="statusBadgeText">Rendering…</span>
+      </div>
+
+      <!-- Gesture Fullscreen Floating Peek HUD -->
+      <div id="gesturePeekHud" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-40 px-4 py-2.5 rounded-2xl shadow-xl flex items-center gap-3 max-w-[92vw] transition-opacity duration-200" style="background-color: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-subtle);">
+        <i data-lucide="maximize-2" class="lucide-icon shrink-0" style="color: var(--accent);"></i>
+        <div class="text-[11px] leading-snug">
+          <span class="font-bold block">Gesture Fullscreen</span>
+          <span style="color: var(--text-muted);">3-finger tap or 2-finger swipe down to exit</span>
+        </div>
+        <button id="exitGestureFullscreenBtn" type="button" class="min-h-[36px] px-3 rounded-xl text-xs font-semibold text-white inline-flex items-center gap-1 shrink-0" style="background-color: var(--accent);">
+          <i data-lucide="minimize-2" class="lucide-icon-sm"></i>
+          <span>Exit</span>
+        </button>
+      </div>
+
+      <!-- Live Pinch Zoom Pill -->
+      <div id="pinchBadge" class="hidden fixed lg:absolute top-24 lg:top-12 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1 rounded-full text-xs font-bold text-white shadow-md pointer-events-none inline-flex items-center gap-1" style="background-color: var(--accent);">
+        <i data-lucide="zoom-in" class="lucide-icon-sm"></i>
+        <span id="pinchBadgeText">100%</span>
+      </div>
+
+      <!-- Compact Zoom & Edge Helper Bar (Visible when zoom > 1.0x or overflowing) -->
+      <div id="zoomEdgeBar" class="hidden fixed lg:absolute top-16 lg:top-3 right-2 sm:right-3 z-20 flex items-center gap-1 rounded-full px-1.5 py-1 text-[11px] font-semibold shadow-sm max-w-[calc(100vw-1rem)]" style="background-color: var(--bg-surface); border: 1px solid var(--border-subtle);">
+        <span id="zoomPercentLabel" class="px-1.5 font-bold shrink-0" style="color: var(--text-muted);">100%</span>
+        <button id="edgeLeftBtn" type="button" title="Scroll to left edge (scrollLeft = 0)" class="min-h-[30px] px-2 rounded-full inline-flex items-center gap-1 shrink-0 transition" style="background-color: var(--bg-elevated);">
+          <i data-lucide="arrow-left-to-line" class="lucide-icon-sm"></i>
+          <span>Left</span>
+        </button>
+        <button id="edgeCenterBtn" type="button" title="Center viewport" class="min-h-[30px] px-2 rounded-full inline-flex items-center gap-1 shrink-0 transition" style="background-color: var(--bg-elevated);">
+          <i data-lucide="align-center" class="lucide-icon-sm"></i>
+          <span>Center</span>
+        </button>
+        <button id="edgeFitBtn" type="button" title="Reset to Fit Width (100%)" class="min-h-[30px] px-2 rounded-full inline-flex items-center gap-1 shrink-0 transition" style="background-color: var(--accent-soft); color: var(--accent);">
+          <i data-lucide="maximize" class="lucide-icon-sm"></i>
+          <span>Fit</span>
+        </button>
+      </div>
+
+      <!-- Floating Bottom Reader Bar (Strictly clamped inside viewport width so Bookmark never overflows) -->
+      <div id="floatingReaderBar" class="hidden fixed lg:absolute bottom-20 lg:bottom-5 left-1/2 -translate-x-1/2 z-20 w-auto max-w-[calc(100vw-0.5rem)] lg:max-w-[calc(100%-1.5rem)] min-w-0">
+        <div class="px-1 sm:px-2 py-1.5 rounded-2xl shadow-xl flex items-center justify-center gap-0.5 sm:gap-1 w-full max-w-full min-w-0 overflow-x-auto" style="background-color: var(--bg-surface); border: 1px solid var(--border-subtle);">
+          <button id="prevPageBtn" type="button" aria-label="Previous Page" class="touch-target shrink-0 flex items-center justify-center rounded-xl disabled:opacity-30 transition">
+            <i data-lucide="chevron-left" class="lucide-icon"></i>
+          </button>
+
+          <button id="jumpPageBtn" type="button" title="Jump to page" class="min-h-[44px] shrink-0 px-1.5 sm:px-2.5 rounded-xl text-[11px] sm:text-xs font-semibold whitespace-nowrap transition" style="background-color: var(--bg-elevated);">
+            <span id="pageCounterLabel">1 / 1</span>
+          </button>
+
+          <button id="nextPageBtn" type="button" aria-label="Next Page" class="touch-target shrink-0 flex items-center justify-center rounded-xl disabled:opacity-30 transition">
+            <i data-lucide="chevron-right" class="lucide-icon"></i>
+          </button>
+
+          <div class="w-px h-6 mx-0.5 shrink-0" style="background-color: var(--border-subtle);"></div>
+
+          <button id="zoomOutBtn" type="button" aria-label="Zoom out" class="touch-target shrink-0 flex items-center justify-center rounded-xl transition">
+            <i data-lucide="zoom-out" class="lucide-icon-sm"></i>
+          </button>
+
+          <button id="fitWidthBtn" type="button" class="min-h-[44px] shrink-0 px-1.5 sm:px-2.5 rounded-xl text-[11px] sm:text-xs font-semibold whitespace-nowrap transition" style="color: var(--accent);">
+            Fit
+          </button>
+
+          <button id="zoomInBtn" type="button" aria-label="Zoom in" class="touch-target shrink-0 flex items-center justify-center rounded-xl transition">
+            <i data-lucide="zoom-in" class="lucide-icon-sm"></i>
+          </button>
+
+          <div class="w-px h-6 mx-0.5 shrink-0" style="background-color: var(--border-subtle);"></div>
+
+          <button id="barBookmarksBtn" type="button" aria-label="Bookmarks" title="Bookmarks" class="touch-target shrink-0 flex items-center justify-center rounded-xl transition relative">
+            <i data-lucide="bookmark" class="lucide-icon"></i>
+            <span id="bookmarkDot" class="hidden absolute top-1.5 right-1.5 w-2 h-2 rounded-full" style="background-color: var(--accent);"></span>
+          </button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MOBILE 4-TAB BOTTOM NAVIGATION                                        -->
+  <!-- ===================================================================== -->
+  <nav id="mobileBottomNav" class="lg:hidden safe-bottom shrink-0 z-30 w-full max-w-full" style="background-color: var(--bg-surface); border-top: 1px solid var(--border-subtle);">
+    <div class="h-16 grid grid-cols-4 px-1">
+      <button id="tabLibraryBtn" type="button" class="min-h-[44px] flex flex-col items-center justify-center gap-0.5 font-semibold" style="color: var(--accent);">
+        <i data-lucide="library" class="lucide-icon"></i>
+        <span class="text-[11px]">Library</span>
+      </button>
+
+      <button id="tabReaderBtn" type="button" class="min-h-[44px] flex flex-col items-center justify-center gap-0.5 font-medium" style="color: var(--text-muted);">
+        <i data-lucide="book-open" class="lucide-icon"></i>
+        <span class="text-[11px]">Reader</span>
+      </button>
+
+      <button id="tabBookmarksBtn" type="button" class="min-h-[44px] flex flex-col items-center justify-center gap-0.5 font-medium" style="color: var(--text-muted);">
+        <i data-lucide="bookmark" class="lucide-icon"></i>
+        <span class="text-[11px]">Bookmarks</span>
+      </button>
+
+      <button id="tabDisplayBtn" type="button" class="min-h-[44px] flex flex-col items-center justify-center gap-0.5 font-medium" style="color: var(--text-muted);">
+        <i data-lucide="sun-medium" class="lucide-icon"></i>
+        <span class="text-[11px]">Display</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ===================================================================== -->
+  <!-- BOTTOM SHEET                                                          -->
+  <!-- ===================================================================== -->
+  <div id="sheetOverlay" class="hidden fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[1px] flex items-end lg:items-center justify-center">
+    <div id="sheetCard" class="w-full lg:max-w-md rounded-t-3xl lg:rounded-2xl shadow-2xl safe-bottom animate-sheet-up overflow-hidden" style="background-color: var(--bg-surface); border: 1px solid var(--border-subtle);">
+      <div class="lg:hidden pt-3 pb-1 flex justify-center">
+        <div class="w-10 h-1.5 rounded-full bg-slate-400/40"></div>
+      </div>
+      <div class="px-5 py-3 flex items-center justify-between gap-2" style="border-bottom: 1px solid var(--border-subtle);">
+        <div class="min-w-0">
+          <h3 id="sheetTitle" class="text-sm font-bold truncate">Options</h3>
+          <p id="sheetSubtitle" class="text-xs truncate" style="color: var(--text-muted);"></p>
+        </div>
+        <button id="sheetCloseBtn" type="button" aria-label="Close" class="touch-target flex items-center justify-center rounded-xl shrink-0" style="color: var(--text-muted);">
+          <i data-lucide="x" class="lucide-icon"></i>
+        </button>
+      </div>
+      <div id="sheetBody" class="p-4 max-h-[70dvh] overflow-y-auto space-y-2.5"></div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL DIALOG                                                          -->
+  <!-- ===================================================================== -->
+  <div id="modalOverlay" class="hidden fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div id="modalCard" class="rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-4 max-h-[88dvh] overflow-y-auto" style="background-color: var(--bg-surface); border: 1px solid var(--border-subtle);">
+      <div>
+        <h3 id="modalTitle" class="text-base font-bold">Dialog</h3>
+        <p id="modalMessage" class="text-xs mt-1 leading-relaxed" style="color: var(--text-muted);"></p>
+      </div>
+      <div id="modalFields" class="space-y-3"></div>
+      <div id="modalHelperBox" class="hidden rounded-xl p-3 space-y-2.5" style="background-color: var(--bg-elevated); border: 1px solid var(--border-subtle);"></div>
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button id="modalCancelBtn" type="button" class="min-h-[44px] px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1" style="color: var(--text-muted);">
+          <i data-lucide="x" class="lucide-icon-sm"></i>
+          <span>Cancel</span>
+        </button>
+        <button id="modalConfirmBtn" type="button" class="min-h-[44px] px-4 rounded-xl text-xs font-semibold text-white inline-flex items-center gap-1" style="background-color: var(--accent);">
+          <i data-lucide="check" class="lucide-icon-sm"></i>
+          <span id="modalConfirmLabelText">Confirm</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Host -->
+  <div id="toastHost" class="fixed top-16 lg:top-auto lg:bottom-6 left-1/2 -translate-x-1/2 lg:left-auto lg:right-6 lg:translate-x-0 z-50 flex flex-col gap-2 pointer-events-none w-[88vw] max-w-xs"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // Configure PDF.js worker cleanly
+      if (window.pdfjsLib) {
+        pdfjsLib.GlobalWorkerOptions.workerSrc =
+          'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      }
+
+      const THEMES = ['paper', 'sepia', 'night', 'eink', 'bw'];
+      const THEME_LABELS = {
+        paper: 'Paper',
+        sepia: 'Warm Sepia',
+        night: 'Night',
+        eink: 'E-Ink',
+        bw: 'Black & White',
+      };
+
+      const TRANSITIONS = ['instant', 'slide', 'flip'];
+      const TRANSITION_LABELS = {
+        instant: 'Instant (Large PDF)',
+        slide: 'Smooth Slide',
+        flip: 'Page Flip (3D)',
+      };
+
+      const DB_NAME = 'FolioVaultReader_v3';
+      const DB_VERSION = 1;
+      const STORE_NAME = 'pdfs';
+      const MIN_ZOOM = 1.0;
+      const MAX_ZOOM = 4.0;
+      const VIEWPORT_PADDING = 16;
+
+      const state = {
+        activeTab: 'library', // 'library' | 'reader' | 'bookmarks' | 'display'
+        theme: 'paper',
+        transition: 'instant',
+        einkFlash: true,
+        swipeToTurn: true, // Enabled BY DEFAULT
+        gestureFullscreen: false,
+        storageMode: 'vault', // 'vault' | 'os' | 'remote'
+        dirHandle: null,
+        remoteFolderCfg: null,
+        savedRemoteBooks: [],
+        books: [],
+        currentBook: null,
+        pdfDoc: null,
+        currentPage: 1,
+        totalPages: 0,
+        renderTask: null,
+        isTurning: false,
+        // Zoom & layout geometry (in CSS pixels)
+        fitScale: 1.0,
+        zoom: 1.0, // 1.0x = fit width, up to 4.0x
+        basePageW: 600,
+        basePageH: 800,
+        renderedW: 0,
+        renderedH: 0,
+        // Live pinch state
+        pinching: false,
+        pinchFactor: 1.0,
+        pinchFocalClientX: 0,
+        pinchFocalClientY: 0,
+        pinchNormX: 0.5,
+        pinchNormY: 0.5,
+        db: null,
+        onModalConfirm: null,
+      };
+
+      const els = {
+        headerBackBtn: document.getElementById('headerBackBtn'),
+        headerBrandBlock: document.getElementById('headerBrandBlock'),
+        headerThemeSub: document.getElementById('headerThemeSub'),
+        headerBookBlock: document.getElementById('headerBookBlock'),
+        headerBookTitle: document.getElementById('headerBookTitle'),
+        headerBookMeta: document.getElementById('headerBookMeta'),
+        headerPageControls: document.getElementById('headerPageControls'),
+        headerPrevBtn: document.getElementById('headerPrevBtn'),
+        headerJumpBtn: document.getElementById('headerJumpBtn'),
+        headerPageLabel: document.getElementById('headerPageLabel'),
+        headerNextBtn: document.getElementById('headerNextBtn'),
+        headerBookmarkBtn: document.getElementById('headerBookmarkBtn'),
+        headerBookmarkIcon: document.getElementById('headerBookmarkIcon'),
+        headerDisplayBtn: document.getElementById('headerDisplayBtn'),
+        headerSourceBtn: document.getElementById('headerSourceBtn'),
+        sourceModeIcon: document.getElementById('sourceModeIcon'),
+        sourcePillLabel: document.getElementById('sourcePillLabel'),
+        folderActionLabel: document.getElementById('folderActionLabel'),
+
+        libraryPanel: document.getElementById('libraryPanel'),
+        readerPanel: document.getElementById('readerPanel'),
+        tabLibraryBtn: document.getElementById('tabLibraryBtn'),
+        tabReaderBtn: document.getElementById('tabReaderBtn'),
+        tabBookmarksBtn: document.getElementById('tabBookmarksBtn'),
+        tabDisplayBtn: document.getElementById('tabDisplayBtn'),
+
+        pdfFileInput: document.getElementById('pdfFileInput'),
+        addLocalPdfBtn: document.getElementById('addLocalPdfBtn'),
+        samplePdfBtn: document.getElementById('samplePdfBtn'),
+        remoteUrlBtn: document.getElementById('remoteUrlBtn'),
+        folderSourceBtn: document.getElementById('folderSourceBtn'),
+        librarySearchInput: document.getElementById('librarySearchInput'),
+        bookListEl: document.getElementById('bookListEl'),
+
+        continueReadingCardWrap: document.getElementById('continueReadingCardWrap'),
+        continueReadingBtn: document.getElementById('continueReadingBtn'),
+        continueBookTitle: document.getElementById('continueBookTitle'),
+        continueBookSub: document.getElementById('continueBookSub'),
+        continueProgressFill: document.getElementById('continueProgressFill'),
+
+        readerEmptyEl: document.getElementById('readerEmptyEl'),
+        emptyAddBtn: document.getElementById('emptyAddBtn'),
+        emptySampleBtn: document.getElementById('emptySampleBtn'),
+        emptyUrlBtn: document.getElementById('emptyUrlBtn'),
+
+        scrollViewport: document.getElementById('scrollViewport'),
+        pageSpacer: document.getElementById('pageSpacer'),
+        canvasFrame: document.getElementById('canvasFrame'),
+        pdfCanvas: document.getElementById('pdfCanvas'),
+
+        statusBadge: document.getElementById('statusBadge'),
+        statusBadgeText: document.getElementById('statusBadgeText'),
+        gesturePeekHud: document.getElementById('gesturePeekHud'),
+        exitGestureFullscreenBtn: document.getElementById('exitGestureFullscreenBtn'),
+        pinchBadge: document.getElementById('pinchBadge'),
+        pinchBadgeText: document.getElementById('pinchBadgeText'),
+        zoomEdgeBar: document.getElementById('zoomEdgeBar'),
+        zoomPercentLabel: document.getElementById('zoomPercentLabel'),
+        edgeLeftBtn: document.getElementById('edgeLeftBtn'),
+        edgeCenterBtn: document.getElementById('edgeCenterBtn'),
+        edgeFitBtn: document.getElementById('edgeFitBtn'),
+
+        floatingReaderBar: document.getElementById('floatingReaderBar'),
+        prevPageBtn: document.getElementById('prevPageBtn'),
+        nextPageBtn: document.getElementById('nextPageBtn'),
+        jumpPageBtn: document.getElementById('jumpPageBtn'),
+        pageCounterLabel: document.getElementById('pageCounterLabel'),
+        zoomOutBtn: document.getElementById('zoomOutBtn'),
+        fitWidthBtn: document.getElementById('fitWidthBtn'),
+        zoomInBtn: document.getElementById('zoomInBtn'),
+        barBookmarksBtn: document.getElementById('barBookmarksBtn'),
+        bookmarkDot: document.getElementById('bookmarkDot'),
+
+        sheetOverlay: document.getElementById('sheetOverlay'),
+        sheetTitle: document.getElementById('sheetTitle'),
+        sheetSubtitle: document.getElementById('sheetSubtitle'),
+        sheetBody: document.getElementById('sheetBody'),
+        sheetCloseBtn: document.getElementById('sheetCloseBtn'),
+
+        modalOverlay: document.getElementById('modalOverlay'),
+        modalTitle: document.getElementById('modalTitle'),
+        modalMessage: document.getElementById('modalMessage'),
+        modalFields: document.getElementById('modalFields'),
+        modalHelperBox: document.getElementById('modalHelperBox'),
+        modalCancelBtn: document.getElementById('modalCancelBtn'),
+        modalConfirmBtn: document.getElementById('modalConfirmBtn'),
+        modalConfirmLabelText: document.getElementById('modalConfirmLabelText'),
+      };
+
+      const THEME_ICONS = {
+        paper: 'file-text',
+        sepia: 'book-marked',
+        night: 'moon',
+        eink: 'tablet',
+        bw: 'contrast',
+      };
+
+      const TRANSITION_ICONS = {
+        instant: 'zap',
+        slide: 'move-horizontal',
+        flip: 'book-open',
+      };
+
+      function createLucideIconEl(iconName, extraClass = 'lucide-icon-sm') {
+        const icon = document.createElement('i');
+        icon.setAttribute('data-lucide', iconName);
+        icon.className = extraClass;
+        return icon;
+      }
+
+      function refreshIcons() {
+        try {
+          if (window.lucide && typeof window.lucide.createIcons === 'function') {
+            window.lucide.createIcons({
+              attrs: {
+                'stroke-width': 2,
+              },
+            });
+          }
+        } catch (_) {}
+      }
+
+      function clamp(val, min, max) {
+        return Math.min(max, Math.max(min, val));
+      }
+
+      function isWideScreen() {
+        return window.innerWidth >= 1024;
+      }
+
+      function formatBytes(bytes) {
+        if (!bytes || bytes <= 0) return 'Remote';
+        const mb = bytes / (1024 * 1024);
+        if (mb >= 1) return `${mb.toFixed(1)} MB`;
+        return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+      }
+
+      function showToast(message) {
+        const host = document.getElementById('toastHost');
+        if (!host) return;
+        const item = document.createElement('div');
+        item.className = 'px-4 py-2.5 rounded-2xl text-xs font-semibold shadow-lg transition-all duration-200 opacity-0 -translate-y-1';
+        item.style.backgroundColor = 'var(--text-primary)';
+        item.style.color = 'var(--bg-surface)';
+        item.textContent = message;
+        host.appendChild(item);
+        requestAnimationFrame(() => item.classList.remove('opacity-0', '-translate-y-1'));
+        setTimeout(() => {
+          item.classList.add('opacity-0', '-translate-y-1');
+          setTimeout(() => item.remove(), 200);
+        }, 2400);
+      }
+
+      // =====================================================================
+      // PURE JS SAMPLE TEXTBOOK PDF GENERATOR
+      // =====================================================================
+      function generateSamplePdfArrayBuffer() {
+        const pagesText = [
+          [
+            'FolioVault Textbook Sample - Chapter 1',
+            'Swipe Left/Right Enabled By Default + 2D Zoom',
+            'Swipe left for next page or right for previous page at fit zoom.',
+            'Zoom in with +, double-tap, or pinch, then pan left/right/up/down.',
+          ],
+          [
+            'FolioVault Textbook Sample - Chapter 2',
+            'E-Ink, Black & White, Sepia, Night & Paper Modes',
+            'Switch display modes anytime from Display or the header Aa button.',
+            'When zoomed in, horizontal swipes scroll smoothly instead of flipping.',
+          ],
+          [
+            'FolioVault Textbook Sample - Chapter 3',
+            'Bookmarks, Reading Memory & Gesture Fullscreen',
+            '3-finger tap or 2-finger double-tap toggles Gesture Fullscreen.',
+            'Bookmarks and reading progress persist automatically per document.',
+          ],
+        ];
+
+        const rawObjects = [
+          '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+          '2 0 obj\n<< /Type /Pages /Kids [5 0 R 7 0 R 9 0 R] /Count 3 >>\nendobj\n',
+          '3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n',
+          '4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
+        ];
+
+        pagesText.forEach((lines, idx) => {
+          const contentObjNum = 5 + idx * 2;
+          const pageObjNum = 6 + idx * 2;
+          const safe = (s) => s.replace(/[()\\]/g, '');
+          const stream = [
+            'BT',
+            '/F1 18 Tf',
+            '54 720 Td',
+            `(${safe(lines[0])}) Tj`,
+            '/F1 14 Tf',
+            '0 -32 Td',
+            `(${safe(lines[1])}) Tj`,
+            '/F2 12 Tf',
+            '0 -28 Td',
+            `(${safe(lines[2])}) Tj`,
+            '0 -20 Td',
+            `(${safe(lines[3])}) Tj`,
+            'ET',
+          ].join('\n');
+
+          rawObjects.push(
+            `${contentObjNum} 0 obj\n<< /Length ${stream.length} >>\nstream\n${stream}\nendstream\nendobj\n`
+          );
+          rawObjects.push(
+            `${pageObjNum} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentObjNum} 0 R >>\nendobj\n`
+          );
+        });
+
+        let pdfStr = '%PDF-1.4\n';
+        const offsets = [0];
+        for (const obj of rawObjects) {
+          offsets.push(pdfStr.length);
+          pdfStr += obj;
+        }
+        const xrefStart = pdfStr.length;
+        pdfStr += `xref\n0 ${rawObjects.length + 1}\n`;
+        pdfStr += '0000000000 65535 f \n';
+        for (let i = 1; i < offsets.length; i++) {
+          pdfStr += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+        }
+        pdfStr += `trailer\n<< /Size ${rawObjects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`;
+
+        return new TextEncoder().encode(pdfStr).buffer;
+      }
+
+      async function createAndOpenSamplePdf() {
+        try {
+          const buffer = generateSamplePdfArrayBuffer();
+          const name = 'Sample-Textbook-FolioVault.pdf';
+          if (state.storageMode === 'remote') {
+            state.storageMode = 'vault';
+            state.remoteFolderCfg = null;
+            updateSourceLabels();
+          }
+          if (state.storageMode === 'vault') {
+            await dbPutPdf(name, buffer, Date.now());
+          } else {
+            const idx = state.books.findIndex((b) => b.name === name);
+            const item = { name, size: buffer.byteLength, lastModified: Date.now(), isRemote: false, _buf: buffer };
+            if (idx >= 0) state.books[idx] = item;
+            else state.books.unshift(item);
+          }
+          await refreshLibrary();
+          showToast('Created sample textbook PDF');
+          await openBook(name);
+        } catch (err) {
+          showToast(`Sample PDF failed: ${err.message || err}`);
+        }
+      }
+
+      // =====================================================================
+      // INDEXEDDB VAULT
+      // =====================================================================
+      function initDB() {
+        return new Promise((resolve) => {
+          if (!('indexedDB' in window)) {
+            resolve(null);
+            return;
+          }
+          try {
+            const req = indexedDB.open(DB_NAME, DB_VERSION);
+            req.onupgradeneeded = (e) => {
+              const db = e.target.result;
+              if (!db.objectStoreNames.contains(STORE_NAME)) {
+                db.createObjectStore(STORE_NAME, { keyPath: 'name' });
+              }
+            };
+            req.onsuccess = (e) => {
+              state.db = e.target.result;
+              resolve(state.db);
+            };
+            req.onerror = () => resolve(null);
+          } catch (_) {
+            resolve(null);
+          }
+        });
+      }
+
+      function dbPutPdf(name, buffer, lastModified = Date.now()) {
+        return new Promise((resolve, reject) => {
+          if (!state.db) {
+            resolve();
+            return;
+          }
+          try {
+            const tx = state.db.transaction(STORE_NAME, 'readwrite');
+            tx.objectStore(STORE_NAME).put({
+              name,
+              size: buffer.byteLength,
+              lastModified,
+              buffer,
+            });
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+          } catch (err) {
+            reject(err);
+          }
+        });
+      }
+
+      function dbGetPdfBuffer(name) {
+        return new Promise((resolve) => {
+          if (!state.db) {
+            resolve(null);
+            return;
+          }
+          try {
+            const tx = state.db.transaction(STORE_NAME, 'readonly');
+            const req = tx.objectStore(STORE_NAME).get(name);
+            req.onsuccess = () => resolve(req.result ? req.result.buffer : null);
+            req.onerror = () => resolve(null);
+          } catch (_) {
+            resolve(null);
+          }
+        });
+      }
+
+      function dbListPdfs() {
+        return new Promise((resolve) => {
+          if (!state.db) {
+            resolve([]);
+            return;
+          }
+          try {
+            const tx = state.db.transaction(STORE_NAME, 'readonly');
+            const req = tx.objectStore(STORE_NAME).getAll();
+            req.onsuccess = () => {
+              resolve(
+                (req.result || []).map((row) => ({
+                  name: row.name,
+                  size: row.size || (row.buffer ? row.buffer.byteLength : 0),
+                  lastModified: row.lastModified || Date.now(),
+                  isRemote: false,
+                }))
+              );
+            };
+            req.onerror = () => resolve([]);
+          } catch (_) {
+            resolve([]);
+          }
+        });
+      }
+
+      function dbDeletePdf(name) {
+        return new Promise((resolve) => {
+          if (!state.db) {
+            resolve();
+            return;
+          }
+          try {
+            const tx = state.db.transaction(STORE_NAME, 'readwrite');
+            tx.objectStore(STORE_NAME).delete(name);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => resolve();
+          } catch (_) {
+            resolve();
+          }
+        });
+      }
+
+      async function dbRenamePdf(oldName, newName) {
+        const buf = await dbGetPdfBuffer(oldName);
+        if (!buf) return false;
+        await dbPutPdf(newName, buf, Date.now());
+        await dbDeletePdf(oldName);
+        const prevMeta = getBookProgress(oldName);
+        saveBookProgress(newName, prevMeta);
+        if (getLastOpenedName() === oldName) {
+          try {
+            localStorage.setItem('fv_last_opened', newName);
+          } catch (_) {}
+        }
+        return true;
+      }
+
+      // =====================================================================
+      // READING POSITION & BOOKMARKS (localStorage)
+      // =====================================================================
+      function progressStorageKey(bookName) {
+        return `fv_prog_${encodeURIComponent(bookName)}`;
+      }
+
+      function normalizeBookmarks(list) {
+        if (!Array.isArray(list)) return [];
+        return list
+          .map((item) => {
+            if (typeof item === 'number') return { page: item, label: `Page ${item}` };
+            if (item && typeof item.page === 'number') {
+              return { page: item.page, label: (item.label || `Page ${item.page}`).trim() };
+            }
+            return null;
+          })
+          .filter(Boolean)
+          .sort((a, b) => a.page - b.page);
+      }
+
+      function getBookProgress(bookName) {
+        try {
+          const raw = localStorage.getItem(progressStorageKey(bookName));
+          if (!raw) return { page: 1, totalPages: 0, bookmarks: [], updatedAt: 0 };
+          const parsed = JSON.parse(raw);
+          return {
+            page: Math.max(1, Number(parsed.page) || 1),
+            totalPages: Number(parsed.totalPages) || 0,
+            bookmarks: normalizeBookmarks(parsed.bookmarks),
+            updatedAt: Number(parsed.updatedAt) || 0,
+          };
+        } catch (_) {
+          return { page: 1, totalPages: 0, bookmarks: [], updatedAt: 0 };
+        }
+      }
+
+      function saveBookProgress(bookName, patch = {}) {
+        const prev = getBookProgress(bookName);
+        const next = {
+          page: patch.page !== undefined ? patch.page : prev.page,
+          totalPages: patch.totalPages !== undefined ? patch.totalPages : prev.totalPages,
+          bookmarks: patch.bookmarks !== undefined ? normalizeBookmarks(patch.bookmarks) : prev.bookmarks,
+          updatedAt: Date.now(),
+        };
+        try {
+          localStorage.setItem(progressStorageKey(bookName), JSON.stringify(next));
+          localStorage.setItem('fv_last_opened', bookName);
+        } catch (_) {}
+        return next;
+      }
+
+      function getLastOpenedName() {
+        try {
+          return localStorage.getItem('fv_last_opened') || '';
+        } catch (_) {
+          return '';
+        }
+      }
+
+      function syncBookmarkUI(bookmarks = []) {
+        const list = normalizeBookmarks(bookmarks);
+        if (!state.currentBook) {
+          els.headerBookmarkBtn.classList.add('hidden');
+          els.headerBookmarkBtn.classList.remove('flex');
+          els.bookmarkDot.classList.add('hidden');
+          return;
+        }
+        els.headerBookmarkBtn.classList.remove('hidden');
+        els.headerBookmarkBtn.classList.add('flex');
+
+        const activeHere = list.some((b) => b.page === state.currentPage);
+        els.headerBookmarkBtn.style.color = activeHere ? 'var(--accent)' : 'var(--text-primary)';
+        if (els.headerBookmarkIcon) {
+          els.headerBookmarkIcon.setAttribute('data-lucide', activeHere ? 'bookmark-check' : 'bookmark');
+        }
+        if (list.length > 0) {
+          els.bookmarkDot.classList.remove('hidden');
+        } else {
+          els.bookmarkDot.classList.add('hidden');
+        }
+        refreshIcons();
+      }
+
+      function promptAddBookmark(defaultPage, onDone) {
+        const bookName = state.currentBook.name;
+        openModal({
+          title: `Bookmark Page ${defaultPage}`,
+          message: 'Optional short label for quick chapter or table recall.',
+          confirmLabel: 'Save Bookmark',
+          fields: [
+            {
+              id: 'bmLabel',
+              label: 'Label',
+              type: 'text',
+              placeholder: `Page ${defaultPage}`,
+              value: `Page ${defaultPage}`,
+            },
+          ],
+          onConfirm(vals) {
+            const label = (vals.bmLabel || '').trim() || `Page ${defaultPage}`;
+            const cur = getBookProgress(bookName);
+            const updated = normalizeBookmarks([
+              ...cur.bookmarks.filter((b) => b.page !== defaultPage),
+              { page: defaultPage, label },
+            ]);
+            saveBookProgress(bookName, { bookmarks: updated });
+            syncBookmarkUI(updated);
+            showToast(`Saved "${label}"`);
+            if (typeof onDone === 'function') onDone(updated);
+            return true;
+          },
+        });
+      }
+
+      function handleBookmarkButton() {
+        if (!state.currentBook) {
+          showToast('Open a book first');
+          return;
+        }
+        const meta = getBookProgress(state.currentBook.name);
+        const existing = meta.bookmarks.find((b) => b.page === state.currentPage);
+        if (existing) {
+          const next = meta.bookmarks.filter((b) => b.page !== state.currentPage);
+          saveBookProgress(state.currentBook.name, { bookmarks: next });
+          syncBookmarkUI(next);
+          showToast(`Removed bookmark on page ${state.currentPage}`);
+        } else {
+          promptAddBookmark(state.currentPage);
+        }
+      }
+
+      function openBookmarksSheet() {
+        if (!state.currentBook) {
+          showToast('Open a book to manage bookmarks');
+          return;
+        }
+        const bookName = state.currentBook.name;
+        openSheet({
+          title: 'Bookmarks',
+          subtitle: `${bookName} • Page ${state.currentPage} of ${state.totalPages}`,
+          renderContent(body) {
+            const meta = getBookProgress(bookName);
+            const list = normalizeBookmarks(meta.bookmarks);
+
+            const addBtn = document.createElement('button');
+            addBtn.type = 'button';
+            addBtn.className = 'w-full min-h-[46px] px-4 rounded-xl text-xs font-semibold text-white flex items-center justify-center gap-2 transition';
+            addBtn.style.backgroundColor = 'var(--accent)';
+            addBtn.textContent = `Bookmark Current Page (${state.currentPage})`;
+            addBtn.onclick = () => {
+              closeSheet();
+              promptAddBookmark(state.currentPage, () => openBookmarksSheet());
+            };
+            body.appendChild(addBtn);
+
+            if (!list.length) {
+              const empty = document.createElement('p');
+              empty.className = 'text-xs text-center py-4';
+              empty.style.color = 'var(--text-muted)';
+              empty.textContent = 'No bookmarks saved yet.';
+              body.appendChild(empty);
+              return;
+            }
+
+            list.forEach((bm) => {
+              const card = document.createElement('div');
+              card.className = 'min-h-[48px] px-3.5 py-2 rounded-xl flex items-center justify-between gap-2';
+              card.style.backgroundColor = 'var(--bg-elevated)';
+              card.style.border = '1px solid var(--border-subtle)';
+
+              const goBtn = document.createElement('button');
+              goBtn.type = 'button';
+              goBtn.className = 'flex-1 text-left py-1 min-w-0 flex items-center gap-2.5';
+              goBtn.innerHTML = `
+                <i data-lucide="bookmark" class="lucide-icon-sm shrink-0" style="color: var(--accent);"></i>
+                <span class="min-w-0 flex-1">
+                  <span class="text-xs font-semibold block truncate">${bm.label}</span>
+                  <span class="text-[11px] block" style="color: var(--text-muted);">Page ${bm.page}</span>
+                </span>
+              `;
+              goBtn.onclick = () => {
+                closeSheet();
+                setActiveTab('reader');
+                goToPage(bm.page);
+              };
+
+              const delBtn = document.createElement('button');
+              delBtn.type = 'button';
+              delBtn.setAttribute('aria-label', `Delete bookmark on page ${bm.page}`);
+              delBtn.className = 'min-h-[38px] px-2.5 rounded-lg text-xs font-semibold text-rose-500 inline-flex items-center gap-1 shrink-0';
+              delBtn.appendChild(createLucideIconEl('trash-2', 'lucide-icon-sm'));
+              const delSpan = document.createElement('span');
+              delSpan.textContent = 'Delete';
+              delBtn.appendChild(delSpan);
+              delBtn.onclick = () => {
+                const latest = getBookProgress(bookName);
+                const next = latest.bookmarks.filter((item) => item.page !== bm.page);
+                saveBookProgress(bookName, { bookmarks: next });
+                if (state.currentBook && state.currentBook.name === bookName) {
+                  syncBookmarkUI(next);
+                }
+                openBookmarksSheet();
+                showToast('Bookmark deleted');
+              };
+
+              card.appendChild(goBtn);
+              card.appendChild(delBtn);
+              body.appendChild(card);
+            });
+            refreshIcons();
+          },
+        });
+      }
+
+      // =====================================================================
+      // DISPLAY THEMES & PAGE TRANSITIONS
+      // =====================================================================
+      function applyTheme(themeKey) {
+        state.theme = THEMES.includes(themeKey) ? themeKey : 'paper';
+        document.documentElement.setAttribute('data-theme', state.theme);
+        try {
+          localStorage.setItem('fv_theme', state.theme);
+        } catch (_) {}
+        updateSourceLabels();
+      }
+
+      function loadSavedPrefs() {
+        try {
+          const savedTheme = localStorage.getItem('fv_theme');
+          if (THEMES.includes(savedTheme)) state.theme = savedTheme;
+
+          const rawPrefs = localStorage.getItem('fv_prefs');
+          if (rawPrefs) {
+            const p = JSON.parse(rawPrefs);
+            if (TRANSITIONS.includes(p.transition)) state.transition = p.transition;
+            if (typeof p.einkFlash === 'boolean') state.einkFlash = p.einkFlash;
+            if (typeof p.swipeToTurn === 'boolean') state.swipeToTurn = p.swipeToTurn;
+            if (typeof p.gestureFullscreen === 'boolean') state.gestureFullscreen = p.gestureFullscreen;
+          }
+
+          const rawRemote = localStorage.getItem('fv_remote_books');
+          state.savedRemoteBooks = rawRemote ? JSON.parse(rawRemote) : [];
+        } catch (_) {}
+      }
+
+      function persistPrefs() {
+        try {
+          localStorage.setItem(
+            'fv_prefs',
+            JSON.stringify({
+              transition: state.transition,
+              einkFlash: state.einkFlash,
+              swipeToTurn: state.swipeToTurn,
+              gestureFullscreen: state.gestureFullscreen,
+            })
+          );
+        } catch (_) {}
+      }
+
+      // =====================================================================
+      // GESTURE FULLSCREEN CONTROLLER
+      // =====================================================================
+      let gesturePeekTimer = null;
+
+      function showGesturePeekHud(durationMs = 2800) {
+        if (!state.gestureFullscreen || !els.gesturePeekHud) return;
+        els.gesturePeekHud.classList.remove('hidden');
+        if (gesturePeekTimer) clearTimeout(gesturePeekTimer);
+        gesturePeekTimer = setTimeout(() => {
+          els.gesturePeekHud.classList.add('hidden');
+        }, durationMs);
+      }
+
+      function hideGesturePeekHud() {
+        if (gesturePeekTimer) {
+          clearTimeout(gesturePeekTimer);
+          gesturePeekTimer = null;
+        }
+        if (els.gesturePeekHud) {
+          els.gesturePeekHud.classList.add('hidden');
+        }
+      }
+
+      async function setGestureFullscreen(enabled, opts = {}) {
+        const next = Boolean(enabled);
+        if (next && !state.pdfDoc) {
+          showToast('Open a book first for Gesture Fullscreen');
+          return;
+        }
+
+        state.gestureFullscreen = next;
+        persistPrefs();
+        document.documentElement.classList.toggle('gesture-fullscreen', next);
+
+        if (next) {
+          setActiveTab('reader');
+          if (!document.fullscreenElement && els.readerPanel?.requestFullscreen) {
+            try {
+              await els.readerPanel.requestFullscreen();
+            } catch (_) {}
+          }
+          if (opts.announce !== false) {
+            showToast('Gesture Fullscreen: 3-finger tap or 2-finger swipe down to exit');
+          }
+          showGesturePeekHud(2600);
+        } else {
+          hideGesturePeekHud();
+          if (document.fullscreenElement && document.exitFullscreen) {
+            try {
+              await document.exitFullscreen();
+            } catch (_) {}
+          }
+          setActiveTab('reader');
+          if (opts.announce !== false) {
+            showToast('Exited Gesture Fullscreen');
+          }
+        }
+
+        if (state.pdfDoc) {
+          requestAnimationFrame(() => renderActivePage({ preserveScroll: true }));
+        }
+      }
+
+      function toggleGestureFullscreen(opts = {}) {
+        return setGestureFullscreen(!state.gestureFullscreen, opts);
+      }
+
+      function openDisplaySheet() {
+        openSheet({
+          title: 'Display & Page Flip',
+          subtitle: 'Reading modes, swipe flip, fullscreen & transitions',
+          renderContent(body) {
+            const modeLabel = document.createElement('p');
+            modeLabel.className = 'text-xs font-bold uppercase tracking-wider';
+            modeLabel.style.color = 'var(--text-muted)';
+            modeLabel.textContent = 'Reading Mode';
+            body.appendChild(modeLabel);
+
+            const grid = document.createElement('div');
+            grid.className = 'grid grid-cols-2 gap-2';
+            THEMES.forEach((t) => {
+              const selected = state.theme === t;
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'min-h-[46px] px-3 rounded-xl text-xs font-semibold flex items-center justify-between gap-1.5 transition';
+              btn.style.backgroundColor = selected ? 'var(--accent)' : 'var(--bg-elevated)';
+              btn.style.color = selected ? '#FFFFFF' : 'var(--text-primary)';
+              btn.style.border = `1px solid ${selected ? 'var(--accent)' : 'var(--border-subtle)'}`;
+              btn.innerHTML = `
+                <span class="inline-flex items-center gap-1.5 min-w-0">
+                  <i data-lucide="${THEME_ICONS[t] || 'sun-medium'}" class="lucide-icon-sm shrink-0"></i>
+                  <span class="truncate">${THEME_LABELS[t]}</span>
+                </span>
+                ${selected ? '<i data-lucide="check" class="lucide-icon-sm shrink-0"></i>' : ''}
+              `;
+              btn.onclick = () => {
+                applyTheme(t);
+                openDisplaySheet();
+              };
+              grid.appendChild(btn);
+            });
+            body.appendChild(grid);
+
+            const swipeBtn = document.createElement('button');
+            swipeBtn.type = 'button';
+            swipeBtn.className = 'w-full min-h-[46px] px-3.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 transition';
+            swipeBtn.style.backgroundColor = state.swipeToTurn ? 'var(--accent-soft)' : 'var(--bg-elevated)';
+            swipeBtn.style.border = '1px solid var(--border-subtle)';
+            swipeBtn.innerHTML = `
+              <span class="inline-flex items-start gap-2 text-left min-w-0">
+                <i data-lucide="arrow-left-right" class="lucide-icon-sm mt-0.5 shrink-0" style="color: var(--accent);"></i>
+                <span class="min-w-0">
+                  <span class="block">Swipe Left/Right to Flip Page</span>
+                  <span class="text-[11px] font-normal block" style="color: var(--text-muted);">Active at fit zoom (100%); paused while zoomed</span>
+                </span>
+              </span>
+              <span class="px-2 py-0.5 rounded-md text-[11px] shrink-0" style="background-color: var(--bg-surface);">${state.swipeToTurn ? 'ON' : 'OFF'}</span>
+            `;
+            swipeBtn.onclick = () => {
+              state.swipeToTurn = !state.swipeToTurn;
+              persistPrefs();
+              openDisplaySheet();
+              showToast(state.swipeToTurn ? 'Swipe page flip ON' : 'Swipe page flip OFF');
+            };
+            body.appendChild(swipeBtn);
+
+            const flashBtn = document.createElement('button');
+            flashBtn.type = 'button';
+            flashBtn.className = 'w-full min-h-[46px] px-3.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 transition';
+            flashBtn.style.backgroundColor = 'var(--bg-elevated)';
+            flashBtn.style.border = '1px solid var(--border-subtle)';
+            flashBtn.innerHTML = `
+              <span class="inline-flex items-center gap-2 min-w-0">
+                <i data-lucide="refresh-cw" class="lucide-icon-sm shrink-0"></i>
+                <span class="truncate">E-Ink Ghosting Flash on Turn</span>
+              </span>
+              <span class="px-2 py-0.5 rounded-md text-[11px] shrink-0" style="background-color: var(--bg-surface);">${state.einkFlash ? 'ON' : 'OFF'}</span>
+            `;
+            flashBtn.onclick = () => {
+              state.einkFlash = !state.einkFlash;
+              persistPrefs();
+              openDisplaySheet();
+            };
+            body.appendChild(flashBtn);
+
+            const gfBtn = document.createElement('button');
+            gfBtn.type = 'button';
+            gfBtn.className = 'w-full min-h-[46px] px-3.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 transition';
+            gfBtn.style.backgroundColor = state.gestureFullscreen ? 'var(--accent-soft)' : 'var(--bg-elevated)';
+            gfBtn.style.border = '1px solid var(--border-subtle)';
+            gfBtn.innerHTML = `
+              <span class="inline-flex items-start gap-2 text-left min-w-0">
+                <i data-lucide="maximize-2" class="lucide-icon-sm mt-0.5 shrink-0" style="color: var(--accent);"></i>
+                <span class="min-w-0">
+                  <span class="block">Gesture Fullscreen Mode</span>
+                  <span class="text-[11px] font-normal block" style="color: var(--text-muted);">3-finger tap, 2-finger double-tap/swipe-down, or long-press margin</span>
+                </span>
+              </span>
+              <span class="px-2 py-0.5 rounded-md text-[11px] shrink-0" style="background-color: var(--bg-surface);">${state.gestureFullscreen ? 'ON' : 'OFF'}</span>
+            `;
+            gfBtn.onclick = async () => {
+              closeSheet();
+              await toggleGestureFullscreen();
+            };
+            body.appendChild(gfBtn);
+
+            const transLabel = document.createElement('p');
+            transLabel.className = 'text-xs font-bold uppercase tracking-wider pt-1';
+            transLabel.style.color = 'var(--text-muted)';
+            transLabel.textContent = 'Page Transition';
+            body.appendChild(transLabel);
+
+            TRANSITIONS.forEach((tr) => {
+              const selected = state.transition === tr;
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'w-full min-h-[44px] px-3.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 transition';
+              btn.style.backgroundColor = selected ? 'var(--accent)' : 'var(--bg-elevated)';
+              btn.style.color = selected ? '#FFFFFF' : 'var(--text-primary)';
+              btn.style.border = `1px solid ${selected ? 'var(--accent)' : 'var(--border-subtle)'}`;
+              btn.innerHTML = `
+                <span class="inline-flex items-center gap-2 min-w-0">
+                  <i data-lucide="${TRANSITION_ICONS[tr] || 'zap'}" class="lucide-icon-sm shrink-0"></i>
+                  <span class="truncate">${TRANSITION_LABELS[tr]}</span>
+                </span>
+                ${selected ? '<i data-lucide="check" class="lucide-icon-sm shrink-0"></i>' : ''}
+              `;
+              btn.onclick = () => {
+                state.transition = tr;
+                persistPrefs();
+                openDisplaySheet();
+                showToast(`Transition: ${TRANSITION_LABELS[tr]}`);
+              };
+              body.appendChild(btn);
+            });
+            refreshIcons();
+          },
+        });
+      }
+
+      // =====================================================================
+      // REMOTE URL, PROXY, CORS FALLBACK & REMOTE FOLDER
+      // =====================================================================
+      function buildAuthHeaders(user, pass) {
+        if (!user && !pass) return {};
+        const token = btoa(unescape(encodeURIComponent(`${user || ''}:${pass || ''}`)));
+        return { Authorization: `Basic ${token}` };
+      }
+
+      function applyCorsProxy(rawUrl, proxyPrefix) {
+        const prefix = (proxyPrefix || '').trim();
+        if (!prefix) return rawUrl;
+        if (prefix.includes('{url}')) {
+          return prefix.replace('{url}', encodeURIComponent(rawUrl));
+        }
+        return `${prefix}${encodeURIComponent(rawUrl)}`;
+      }
+
+      function persistRemoteBook(entry) {
+        const idx = state.savedRemoteBooks.findIndex((b) => b.name === entry.name || b.url === entry.url);
+        if (idx >= 0) state.savedRemoteBooks[idx] = { ...state.savedRemoteBooks[idx], ...entry };
+        else state.savedRemoteBooks.unshift(entry);
+        try {
+          localStorage.setItem('fv_remote_books', JSON.stringify(state.savedRemoteBooks));
+        } catch (_) {}
+      }
+
+      function removeRemoteBook(bookName) {
+        state.savedRemoteBooks = state.savedRemoteBooks.filter((b) => b.name !== bookName);
+        try {
+          localStorage.setItem('fv_remote_books', JSON.stringify(state.savedRemoteBooks));
+        } catch (_) {}
+      }
+
+      function buildCorsHelpNode(targetUrl, reason, onImportClick) {
+        const wrap = document.createElement('div');
+        wrap.className = 'space-y-2.5';
+
+        const p = document.createElement('p');
+        p.className = 'text-xs leading-relaxed';
+        p.style.color = 'var(--text-muted)';
+        p.textContent = reason;
+        wrap.appendChild(p);
+
+        const row = document.createElement('div');
+        row.className = 'flex flex-col sm:flex-row gap-2';
+
+        const a = document.createElement('a');
+        a.href = targetUrl;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.className = 'flex-1 min-h-[44px] px-3.5 rounded-xl text-xs font-semibold text-white flex items-center justify-center gap-1.5';
+        a.style.backgroundColor = 'var(--accent)';
+        a.appendChild(createLucideIconEl('external-link', 'lucide-icon-sm'));
+        const aLabel = document.createElement('span');
+        aLabel.textContent = 'Open in New Tab to Download';
+        a.appendChild(aLabel);
+
+        const imp = document.createElement('button');
+        imp.type = 'button';
+        imp.className = 'flex-1 min-h-[44px] px-3.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5';
+        imp.style.backgroundColor = 'var(--bg-surface)';
+        imp.style.border = '1px solid var(--border-subtle)';
+        imp.appendChild(createLucideIconEl('file-up', 'lucide-icon-sm'));
+        const impLabel = document.createElement('span');
+        impLabel.textContent = 'Import Downloaded PDF';
+        imp.appendChild(impLabel);
+        imp.onclick = () => {
+          if (typeof onImportClick === 'function') onImportClick();
+          els.pdfFileInput.click();
+        };
+
+        row.appendChild(a);
+        row.appendChild(imp);
+        wrap.appendChild(row);
+        refreshIcons();
+        return wrap;
+      }
+
+      function showModalCorsHelper(targetUrl, reason) {
+        els.modalHelperBox.innerHTML = '';
+        els.modalHelperBox.appendChild(
+          buildCorsHelpNode(targetUrl, reason, () => closeModal())
+        );
+        els.modalHelperBox.classList.remove('hidden');
+      }
+
+      function showSheetCorsHelper(targetUrl, reason) {
+        openSheet({
+          title: 'Remote Access Blocked (CORS)',
+          subtitle: targetUrl,
+          renderContent(body) {
+            body.appendChild(
+              buildCorsHelpNode(targetUrl, reason, () => closeSheet())
+            );
+          },
+        });
+      }
+
+      function parseManifestJson(jsonData, baseUrl) {
+        const arr = Array.isArray(jsonData)
+          ? jsonData
+          : Array.isArray(jsonData?.books)
+          ? jsonData.books
+          : Array.isArray(jsonData?.files)
+          ? jsonData.files
+          : [];
+        const items = [];
+        for (const entry of arr) {
+          if (typeof entry === 'string') {
+            const full = new URL(entry, baseUrl).href;
+            const fileName = decodeURIComponent(new URL(full).pathname.split('/').pop() || 'Remote.pdf');
+            items.push({
+              name: fileName.toLowerCase().endsWith('.pdf') ? fileName : `${fileName}.pdf`,
+              url: full,
+              size: 0,
+              lastModified: Date.now(),
+              isRemote: true,
+            });
+          } else if (entry && typeof entry.url === 'string') {
+            const full = new URL(entry.url, baseUrl).href;
+            const fallback = decodeURIComponent(new URL(full).pathname.split('/').pop() || 'Remote.pdf');
+            const label = (entry.title || entry.name || fallback).trim();
+            items.push({
+              name: label.toLowerCase().endsWith('.pdf') ? label : `${label}.pdf`,
+              url: full,
+              size: Number(entry.size) || 0,
+              lastModified: Date.now(),
+              isRemote: true,
+            });
+          }
+        }
+        return items;
+      }
+
+      async function fetchRemoteFolderList(cfg) {
+        const headers = buildAuthHeaders(cfg.username, cfg.password);
+        const fetchUrl = applyCorsProxy(cfg.url, cfg.proxyPrefix);
+
+        if (cfg.protocol === 'webdav' || cfg.protocol === 'auto') {
+          try {
+            const res = await fetch(fetchUrl, {
+              method: 'PROPFIND',
+              headers: {
+                ...headers,
+                Depth: '1',
+                'Content-Type': 'application/xml; charset=utf-8',
+              },
+            });
+            if (res.ok) {
+              const xmlText = await res.text();
+              const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
+              const responses = Array.from(doc.getElementsByTagNameNS('*', 'response'));
+              const found = [];
+              for (const r of responses) {
+                const hrefEl = r.getElementsByTagNameNS('*', 'href')[0];
+                if (!hrefEl || !hrefEl.textContent) continue;
+                const full = new URL(hrefEl.textContent.trim(), cfg.url).href;
+                const path = decodeURIComponent(new URL(full).pathname);
+                if (!path.toLowerCase().endsWith('.pdf')) continue;
+                const lenEl = r.getElementsByTagNameNS('*', 'getcontentlength')[0];
+                const size = lenEl ? Number(lenEl.textContent) || 0 : 0;
+                const name = path.split('/').filter(Boolean).pop() || 'Remote.pdf';
+                found.push({
+                  name,
+                  url: full,
+                  proxyPrefix: cfg.proxyPrefix || '',
+                  size,
+                  lastModified: Date.now(),
+                  isRemote: true,
+                  username: cfg.username || '',
+                  password: cfg.password || '',
+                });
+              }
+              if (found.length || cfg.protocol === 'webdav') return found;
+            }
+          } catch (err) {
+            if (cfg.protocol === 'webdav') throw err;
+          }
+        }
+
+        const resp = await fetch(fetchUrl, { method: 'GET', headers });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const ctype = resp.headers.get('content-type') || '';
+        const text = await resp.text();
+
+        if (
+          cfg.protocol === 'json' ||
+          ctype.includes('application/json') ||
+          text.trim().startsWith('[') ||
+          text.trim().startsWith('{')
+        ) {
+          try {
+            const parsed = JSON.parse(text);
+            return parseManifestJson(parsed, cfg.url).map((b) => ({
+              ...b,
+              proxyPrefix: cfg.proxyPrefix || '',
+              username: cfg.username || '',
+              password: cfg.password || '',
+            }));
+          } catch (_) {
+            if (cfg.protocol === 'json') throw new Error('Invalid JSON manifest');
+          }
+        }
+
+        const html = new DOMParser().parseFromString(text, 'text/html');
+        const links = Array.from(html.querySelectorAll('a[href]'));
+        const list = [];
+        for (const a of links) {
+          const href = a.getAttribute('href');
+          if (!href) continue;
+          const full = new URL(href, cfg.url).href;
+          const path = decodeURIComponent(new URL(full).pathname);
+          if (path.toLowerCase().endsWith('.pdf')) {
+            const rawLabel = (a.textContent || path.split('/').pop() || 'Remote.pdf').trim();
+            const name = rawLabel.toLowerCase().endsWith('.pdf') ? rawLabel : `${rawLabel}.pdf`;
+            list.push({
+              name,
+              url: full,
+              proxyPrefix: cfg.proxyPrefix || '',
+              size: 0,
+              lastModified: Date.now(),
+              isRemote: true,
+              username: cfg.username || '',
+              password: cfg.password || '',
+            });
+          }
+        }
+        return list;
+      }
+
+      function openRemoteUrlDialog() {
+        openModal({
+          title: 'Open Remote PDF URL',
+          message: 'Load a PDF from a CORS-enabled URL, optionally with Basic Auth or a CORS proxy prefix.',
+          confirmLabel: 'Open PDF',
+          fields: [
+            { id: 'url', label: 'PDF URL', type: 'url', placeholder: 'https://example.com/book.pdf', value: '' },
+            { id: 'title', label: 'Title (Optional)', type: 'text', placeholder: 'Auto-detected from filename', value: '' },
+            { id: 'proxy', label: 'CORS Proxy Prefix (Optional)', type: 'text', placeholder: 'e.g. https://proxy.example.com/?url=', value: '' },
+            { id: 'user', label: 'Username (Optional)', type: 'text', placeholder: 'Basic Auth user', value: '' },
+            { id: 'pass', label: 'Password (Optional)', type: 'password', placeholder: 'Basic Auth password', value: '' },
+          ],
+          async onConfirm(vals) {
+            const rawUrl = (vals.url || '').trim();
+            if (!rawUrl) {
+              showToast('Enter a PDF URL');
+              return false;
+            }
+            let parsed;
+            try {
+              parsed = new URL(rawUrl);
+            } catch (_) {
+              showToast('Invalid URL');
+              return false;
+            }
+            const pathName = decodeURIComponent(parsed.pathname.split('/').pop() || 'Remote.pdf');
+            let name = (vals.title || '').trim() || pathName;
+            if (!name.toLowerCase().endsWith('.pdf')) name = `${name}.pdf`;
+
+            const entry = {
+              name,
+              url: parsed.href,
+              proxyPrefix: (vals.proxy || '').trim(),
+              username: (vals.user || '').trim(),
+              password: vals.pass || '',
+              size: 0,
+              lastModified: Date.now(),
+              isRemote: true,
+            };
+
+            persistRemoteBook(entry);
+            if (!state.books.some((b) => b.name === entry.name)) {
+              state.books.unshift(entry);
+            }
+            renderLibraryList();
+            renderContinueCard();
+
+            const opened = await openBook(entry.name);
+            if (!opened) {
+              showModalCorsHelper(
+                entry.url,
+                'Could not fetch this PDF directly in the browser (often due to missing CORS headers). Open in a new tab to download it, then import into Device Vault.'
+              );
+              return false;
+            }
+            return true;
+          },
+        });
+      }
+
+      function openRemoteFolderDialog() {
+        const prev = state.remoteFolderCfg || {};
+        openModal({
+          title: 'Connect Remote Folder',
+          message: 'Connect a WebDAV folder (PROPFIND), JSON manifest, or HTML directory index.',
+          confirmLabel: 'Connect',
+          fields: [
+            { id: 'url', label: 'Folder / Manifest URL', type: 'url', placeholder: 'https://example.com/pdfs/', value: prev.url || '' },
+            {
+              id: 'protocol',
+              label: 'Folder Type',
+              type: 'select',
+              options: [
+                { value: 'auto', label: 'Auto (WebDAV → JSON → HTML)' },
+                { value: 'webdav', label: 'WebDAV (PROPFIND)' },
+                { value: 'json', label: 'JSON Manifest' },
+              ],
+              value: prev.protocol || 'auto',
+            },
+            { id: 'proxy', label: 'CORS Proxy Prefix (Optional)', type: 'text', placeholder: 'https://proxy.example.com/?url=', value: prev.proxyPrefix || '' },
+            { id: 'user', label: 'Username (Optional)', type: 'text', placeholder: '', value: prev.username || '' },
+            { id: 'pass', label: 'Password (Optional)', type: 'password', placeholder: '', value: prev.password || '' },
+          ],
+          async onConfirm(vals) {
+            const url = (vals.url || '').trim();
+            if (!url) {
+              showToast('Enter a folder URL');
+              return false;
+            }
+            try {
+              new URL(url);
+            } catch (_) {
+              showToast('Invalid URL');
+              return false;
+            }
+            const cfg = {
+              url,
+              protocol: vals.protocol || 'auto',
+              proxyPrefix: (vals.proxy || '').trim(),
+              username: (vals.user || '').trim(),
+              password: vals.pass || '',
+            };
+            setStatus('Scanning remote folder…');
+            try {
+              const items = await fetchRemoteFolderList(cfg);
+              state.remoteFolderCfg = cfg;
+              state.dirHandle = null;
+              state.storageMode = 'remote';
+              state.books = items;
+              items.forEach((b) => persistRemoteBook(b));
+              updateSourceLabels();
+              renderLibraryList();
+              renderContinueCard();
+              showToast(`Loaded ${items.length} PDF${items.length === 1 ? '' : 's'}`);
+              return true;
+            } catch (err) {
+              showToast(err.message || 'Remote folder failed');
+              showModalCorsHelper(
+                url,
+                'Unable to read the remote folder due to CORS or network restrictions. Open in a new tab or import PDFs manually.'
+              );
+              return false;
+            } finally {
+              hideStatus();
+            }
+          },
+        });
+      }
+
+      // =====================================================================
+      // STORAGE SOURCES & LIBRARY LIST
+      // =====================================================================
+      function updateSourceLabels() {
+        let srcName = 'Device Vault';
+        let iconName = 'hard-drive';
+        let iconColor = 'var(--accent)';
+        if (state.storageMode === 'os' && state.dirHandle) {
+          srcName = state.dirHandle.name;
+          iconName = 'folder-open';
+          iconColor = '#10B981';
+          els.folderActionLabel.textContent = state.dirHandle.name;
+        } else if (state.storageMode === 'remote' && state.remoteFolderCfg) {
+          try {
+            srcName = new URL(state.remoteFolderCfg.url).hostname || 'Remote';
+          } catch (_) {
+            srcName = 'Remote';
+          }
+          iconName = 'globe';
+          iconColor = '#F59E0B';
+          els.folderActionLabel.textContent = 'Remote';
+        } else {
+          els.folderActionLabel.textContent = 'Folder';
+        }
+        els.sourcePillLabel.textContent = srcName;
+        if (els.sourceModeIcon) {
+          els.sourceModeIcon.setAttribute('data-lucide', iconName);
+          els.sourceModeIcon.style.color = iconColor;
+        }
+        els.headerThemeSub.textContent = `${THEME_LABELS[state.theme]} • ${srcName}`;
+        refreshIcons();
+      }
+
+      async function connectLocalOsFolder() {
+        if (!('showDirectoryPicker' in window)) {
+          showToast('OS Folder picker not supported here — use Add PDF or Remote Folder');
+          return;
+        }
+        try {
+          let handle;
+          try {
+            handle = await window.showDirectoryPicker({ mode: 'readwrite' });
+          } catch (err) {
+            if (err.name === 'AbortError') return;
+            handle = await window.showDirectoryPicker({ mode: 'read' });
+          }
+          if (!handle) return;
+          state.dirHandle = handle;
+          state.remoteFolderCfg = null;
+          state.storageMode = 'os';
+          updateSourceLabels();
+          await refreshLibrary();
+          showToast(`Connected "${handle.name}"`);
+        } catch (err) {
+          if (err.name !== 'AbortError') {
+            showToast(`Folder error: ${err.message || err}`);
+          }
+        }
+      }
+
+      async function refreshLibrary() {
+        if (state.storageMode === 'os' && state.dirHandle) {
+          const found = [];
+          for await (const [name, handle] of state.dirHandle.entries()) {
+            if (handle.kind === 'file' && name.toLowerCase().endsWith('.pdf')) {
+              const file = await handle.getFile();
+              found.push({
+                name: file.name,
+                size: file.size,
+                lastModified: file.lastModified,
+                handle,
+                isRemote: false,
+              });
+            }
+          }
+          found.sort((a, b) => a.name.localeCompare(b.name));
+          state.books = found;
+        } else if (state.storageMode === 'remote' && state.remoteFolderCfg) {
+          try {
+            state.books = await fetchRemoteFolderList(state.remoteFolderCfg);
+          } catch (_) {
+            state.books = [...state.savedRemoteBooks];
+          }
+        } else {
+          const vaultItems = await dbListPdfs();
+          const merged = [...vaultItems];
+          for (const rb of state.savedRemoteBooks) {
+            if (!merged.some((m) => m.name === rb.name)) merged.push(rb);
+          }
+          merged.sort((a, b) => (b.lastModified || 0) - (a.lastModified || 0));
+          state.books = merged;
+        }
+        renderLibraryList();
+        renderContinueCard();
+      }
+
+      async function handleImportedFiles(fileList) {
+        const pdfs = Array.from(fileList).filter(
+          (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
+        );
+        if (!pdfs.length) {
+          showToast('No PDF file selected');
+          return;
+        }
+        if (state.storageMode === 'remote') {
+          state.storageMode = 'vault';
+          state.remoteFolderCfg = null;
+          updateSourceLabels();
+        }
+        let targetName = null;
+        for (const f of pdfs) {
+          const buf = await f.arrayBuffer();
+          if (state.storageMode === 'vault') {
+            await dbPutPdf(f.name, buf, f.lastModified || Date.now());
+          } else {
+            const idx = state.books.findIndex((b) => b.name === f.name);
+            const item = { name: f.name, size: f.size, lastModified: f.lastModified || Date.now(), isRemote: false, _buf: buf };
+            if (idx >= 0) state.books[idx] = item;
+            else state.books.unshift(item);
+          }
+          targetName = f.name;
+        }
+        await refreshLibrary();
+        if (targetName) {
+          showToast(`Added ${targetName}`);
+          await openBook(targetName);
+        }
+      }
+
+      async function exportBookFile(book) {
+        try {
+          let blob;
+          if (book.isRemote && book.url) {
+            const res = await fetch(applyCorsProxy(book.url, book.proxyPrefix), {
+              headers: buildAuthHeaders(book.username, book.password),
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            blob = await res.blob();
+          } else {
+            let buf = book._buf;
+            if (!buf && state.storageMode === 'os' && book.handle) {
+              const f = await book.handle.getFile();
+              buf = await f.arrayBuffer();
+            } else if (!buf) {
+              buf = await dbGetPdfBuffer(book.name);
+            }
+            if (!buf) throw new Error('PDF bytes unavailable');
+            blob = new Blob([buf], { type: 'application/pdf' });
+          }
+
+          const objUrl = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = objUrl;
+          link.download = book.name;
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(objUrl), 1500);
+          showToast(`Exported ${book.name}`);
+        } catch (err) {
+          showToast(`Export failed: ${err.message || err}`);
+          if (book.isRemote && book.url) {
+            showSheetCorsHelper(book.url, 'Browser blocked direct download. Open in a new tab to save.');
+          }
+        }
+      }
+
+      function renderContinueCard() {
+        const last = getLastOpenedName();
+        if (!last) {
+          els.continueReadingCardWrap.classList.add('hidden');
+          return;
+        }
+        const exists =
+          state.books.some((b) => b.name === last) ||
+          state.savedRemoteBooks.some((b) => b.name === last);
+        if (!exists) {
+          els.continueReadingCardWrap.classList.add('hidden');
+          return;
+        }
+        const prog = getBookProgress(last);
+        const pct = prog.totalPages ? clamp(Math.round((prog.page / prog.totalPages) * 100), 0, 100) : 0;
+        els.continueBookTitle.textContent = last;
+        els.continueBookSub.textContent = prog.totalPages
+          ? `Page ${prog.page} of ${prog.totalPages} (${pct}%)`
+          : `Page ${prog.page}`;
+        els.continueProgressFill.style.width = `${pct}%`;
+        els.continueReadingCardWrap.classList.remove('hidden');
+      }
+
+      function renderLibraryList() {
+        const query = els.librarySearchInput.value.trim().toLowerCase();
+        const matches = state.books.filter((b) => b.name.toLowerCase().includes(query));
+
+        if (!matches.length) {
+          els.bookListEl.innerHTML = `
+            <div class="rounded-2xl p-6 text-center space-y-3 my-2" style="background-color: var(--bg-elevated); border: 1px dashed var(--border-subtle);">
+              <div class="w-11 h-11 rounded-2xl mx-auto flex items-center justify-center" style="background-color: var(--accent-soft); color: var(--accent);">
+                <i data-lucide="file-text" class="lucide-icon"></i>
+              </div>
+              <p class="text-sm font-semibold">${state.books.length === 0 ? 'No PDFs here yet' : 'No matching books'}</p>
+              <p class="text-xs" style="color: var(--text-muted);">Add a PDF, generate a sample textbook, connect a folder, or open a remote URL.</p>
+              <button id="shelfSampleBtn" type="button" class="min-h-[44px] px-4 rounded-xl text-xs font-semibold text-white inline-flex items-center gap-1.5" style="background-color: var(--accent);">
+                <i data-lucide="sparkles" class="lucide-icon-sm"></i>
+                <span>Create Sample PDF</span>
+              </button>
+            </div>
+          `;
+          refreshIcons();
+          const sBtn = document.getElementById('shelfSampleBtn');
+          if (sBtn) sBtn.onclick = createAndOpenSamplePdf;
+          return;
+        }
+
+        els.bookListEl.innerHTML = matches
+          .map((book) => {
+            const prog = getBookProgress(book.name);
+            const isActive = state.currentBook && state.currentBook.name === book.name;
+            const pct = prog.totalPages ? clamp(Math.round((prog.page / prog.totalPages) * 100), 0, 100) : 0;
+            const badgeIcon = book.isRemote ? 'globe' : 'file-text';
+            return `
+              <div data-book-name="${encodeURIComponent(book.name)}" class="book-card rounded-2xl p-3 flex items-center gap-3 cursor-pointer active:scale-[0.99] transition" style="background-color: var(--bg-elevated); border: 1px solid ${isActive ? 'var(--accent)' : 'var(--border-subtle)'};">
+                <div class="w-11 h-12 rounded-xl flex items-center justify-center shrink-0 text-white" style="background-color: ${isActive ? 'var(--accent)' : book.isRemote ? '#475569' : '#64748B'};">
+                  <i data-lucide="${badgeIcon}" class="lucide-icon"></i>
+                </div>
+                <div class="min-w-0 flex-1">
+                  <p class="text-sm font-semibold truncate">${book.name}</p>
+                  <div class="flex items-center gap-2 text-[11px] mt-0.5" style="color: var(--text-muted);">
+                    <span>${formatBytes(book.size)}</span>
+                    <span>•</span>
+                    <span>Page ${prog.page}${prog.totalPages ? ` / ${prog.totalPages}` : ''}</span>
+                    ${prog.totalPages && pct > 0 ? `<span>(${pct}%)</span>` : ''}
+                  </div>
+                </div>
+                <button data-book-menu="${encodeURIComponent(book.name)}" type="button" aria-label="Book options" class="touch-target flex items-center justify-center rounded-xl shrink-0 -mr-1" style="color: var(--text-muted);">
+                  <i data-lucide="more-vertical" class="lucide-icon-sm"></i>
+                </button>
+              </div>
+            `;
+          })
+          .join('');
+        refreshIcons();
+      }
+
+      // =====================================================================
+      // NAVIGATION & TABS (MOBILE + WIDE DESKTOP)
+      // =====================================================================
+      function syncTabVisuals() {
+        const mapping = [
+          { key: 'library', btn: els.tabLibraryBtn },
+          { key: 'reader', btn: els.tabReaderBtn },
+          { key: 'bookmarks', btn: els.tabBookmarksBtn },
+          { key: 'display', btn: els.tabDisplayBtn },
+        ];
+        mapping.forEach(({ key, btn }) => {
+          if (!btn) return;
+          const active = state.activeTab === key;
+          btn.style.color = active ? 'var(--accent)' : 'var(--text-muted)';
+          btn.className = `min-h-[44px] flex flex-col items-center justify-center gap-0.5 ${active ? 'font-semibold' : 'font-medium'}`;
+        });
+      }
+
+      function syncHeaderMode() {
+        const showBookHeader = Boolean(state.currentBook) && (isWideScreen() || state.activeTab === 'reader');
+        if (showBookHeader) {
+          els.headerBrandBlock.classList.add('hidden');
+          els.headerBookBlock.classList.remove('hidden');
+          els.headerPageControls.classList.remove('hidden');
+          els.headerPageControls.classList.add('flex');
+          if (!isWideScreen()) {
+            els.headerBackBtn.classList.remove('hidden');
+            els.headerBackBtn.classList.add('flex');
+          } else {
+            els.headerBackBtn.classList.add('hidden');
+            els.headerBackBtn.classList.remove('flex');
+          }
+        } else {
+          els.headerBackBtn.classList.add('hidden');
+          els.headerBackBtn.classList.remove('flex');
+          els.headerBookBlock.classList.add('hidden');
+          els.headerPageControls.classList.add('hidden');
+          els.headerPageControls.classList.remove('flex');
+          els.headerBrandBlock.classList.remove('hidden');
+        }
+      }
+
+      function setActiveTab(tab) {
+        state.activeTab = tab;
+        syncTabVisuals();
+
+        if (state.gestureFullscreen) {
+          els.libraryPanel.classList.add('hidden');
+          els.libraryPanel.classList.remove('flex');
+          els.readerPanel.classList.remove('hidden');
+          els.readerPanel.classList.add('flex');
+          if (tab === 'bookmarks') openBookmarksSheet();
+          if (tab === 'display') openDisplaySheet();
+          if (state.pdfDoc) {
+            requestAnimationFrame(() => renderActivePage({ preserveScroll: true }));
+          }
+          return;
+        }
+
+        if (isWideScreen()) {
+          els.libraryPanel.classList.remove('hidden');
+          els.libraryPanel.classList.add('flex');
+          els.readerPanel.classList.remove('hidden');
+          els.readerPanel.classList.add('flex');
+          syncHeaderMode();
+          if (tab === 'bookmarks') openBookmarksSheet();
+          if (tab === 'display') openDisplaySheet();
+          if (state.pdfDoc) {
+            requestAnimationFrame(() => renderActivePage({ preserveScroll: true }));
+          }
+          return;
+        }
+
+        if (tab === 'reader') {
+          els.libraryPanel.classList.add('hidden');
+          els.libraryPanel.classList.remove('flex');
+          els.readerPanel.classList.remove('hidden');
+          els.readerPanel.classList.add('flex');
+          syncHeaderMode();
+          if (state.pdfDoc) {
+            requestAnimationFrame(() => renderActivePage({ preserveScroll: true }));
+          }
+        } else if (tab === 'library') {
+          els.readerPanel.classList.add('hidden');
+          els.readerPanel.classList.remove('flex');
+          els.libraryPanel.classList.remove('hidden');
+          els.libraryPanel.classList.add('flex');
+          syncHeaderMode();
+        } else if (tab === 'bookmarks') {
+          openBookmarksSheet();
+        } else if (tab === 'display') {
+          openDisplaySheet();
+        }
+      }
+
+      // =====================================================================
+      // PDF.JS TEARDOWN, LEFT-SAFE 2D SCROLLING & ZOOM ENGINE
+      // =====================================================================
+      function setStatus(msg) {
+        if (els.statusBadgeText) {
+          els.statusBadgeText.textContent = msg;
+        } else {
+          els.statusBadge.textContent = msg;
+        }
+        els.statusBadge.classList.remove('hidden');
+        refreshIcons();
+      }
+
+      function hideStatus() {
+        els.statusBadge.classList.add('hidden');
+      }
+
+      async function teardownPdf() {
+        if (state.renderTask) {
+          try {
+            state.renderTask.cancel();
+          } catch (_) {}
+          state.renderTask = null;
+        }
+        if (state.pdfDoc) {
+          try {
+            await state.pdfDoc.destroy();
+          } catch (_) {}
+          state.pdfDoc = null;
+        }
+        const ctx = els.pdfCanvas.getContext('2d');
+        if (ctx) ctx.clearRect(0, 0, els.pdfCanvas.width, els.pdfCanvas.height);
+        els.pdfCanvas.width = 0;
+        els.pdfCanvas.height = 0;
+        state.renderedW = 0;
+        state.renderedH = 0;
+        els.pageSpacer.style.width = '0px';
+        els.pageSpacer.style.height = '0px';
+        els.canvasFrame.style.transform = '';
+      }
+
+      function getEffectiveZoom() {
+        if (state.pinching) {
+          return clamp(state.zoom * state.pinchFactor, MIN_ZOOM, MAX_ZOOM);
+        }
+        return clamp(state.zoom, MIN_ZOOM, MAX_ZOOM);
+      }
+
+      function syncZoomEdgeBar() {
+        const eff = getEffectiveZoom();
+        const vp = els.scrollViewport;
+        const overflowing =
+          Boolean(vp) && (vp.scrollWidth > vp.clientWidth + 2 || vp.scrollHeight > vp.clientHeight + 2);
+
+        if (state.pdfDoc && (eff > 1.01 || overflowing)) {
+          els.zoomPercentLabel.textContent = `${Math.round(eff * 100)}%`;
+          els.zoomEdgeBar.classList.remove('hidden');
+        } else {
+          els.zoomEdgeBar.classList.add('hidden');
+        }
+      }
+
+      function layoutSpacerAndScroll(targetW, targetH, desiredScrollLeft, desiredScrollTop) {
+        const vp = els.scrollViewport;
+        const availW = Math.max(120, vp.clientWidth - VIEWPORT_PADDING * 2);
+        const availH = Math.max(120, vp.clientHeight - VIEWPORT_PADDING * 2);
+
+        const w = Math.max(1, Math.round(targetW));
+        const h = Math.max(1, Math.round(targetH));
+
+        els.pageSpacer.style.width = `${w}px`;
+        els.pageSpacer.style.height = `${h}px`;
+
+        // Left-safe layout: when wider than available area, keep margin-left at VIEWPORT_PADDING
+        // so scrollLeft = 0 always reveals the true left edge without flex clipping.
+        if (w < availW) {
+          const padLeft = Math.round((vp.clientWidth - w) / 2);
+          els.pageSpacer.style.marginLeft = `${Math.max(VIEWPORT_PADDING, padLeft)}px`;
+        } else {
+          els.pageSpacer.style.marginLeft = `${VIEWPORT_PADDING}px`;
+        }
+
+        if (h < availH) {
+          const padTop = Math.round((vp.clientHeight - h) / 2);
+          els.pageSpacer.style.marginTop = `${Math.max(VIEWPORT_PADDING, padTop)}px`;
+          els.pageSpacer.style.marginBottom = `${VIEWPORT_PADDING}px`;
+        } else {
+          els.pageSpacer.style.marginTop = `${VIEWPORT_PADDING}px`;
+          els.pageSpacer.style.marginBottom = `${VIEWPORT_PADDING}px`;
+        }
+
+        const maxScrollLeft = Math.max(0, vp.scrollWidth - vp.clientWidth);
+        const maxScrollTop = Math.max(0, vp.scrollHeight - vp.clientHeight);
+
+        if (typeof desiredScrollLeft === 'number') {
+          vp.scrollLeft = clamp(Math.round(desiredScrollLeft), 0, maxScrollLeft);
+        } else {
+          vp.scrollLeft = clamp(vp.scrollLeft, 0, maxScrollLeft);
+        }
+
+        if (typeof desiredScrollTop === 'number') {
+          vp.scrollTop = clamp(Math.round(desiredScrollTop), 0, maxScrollTop);
+        } else {
+          vp.scrollTop = clamp(vp.scrollTop, 0, maxScrollTop);
+        }
+
+        syncZoomEdgeBar();
+      }
+
+      function scrollToLeftEdge() {
+        const vp = els.scrollViewport;
+        const maxTop = Math.max(0, vp.scrollHeight - vp.clientHeight);
+        vp.scrollLeft = 0;
+        vp.scrollTop = clamp(vp.scrollTop, 0, maxTop);
+        syncZoomEdgeBar();
+      }
+
+      function scrollToCenter() {
+        const vp = els.scrollViewport;
+        const maxLeft = Math.max(0, vp.scrollWidth - vp.clientWidth);
+        const maxTop = Math.max(0, vp.scrollHeight - vp.clientHeight);
+        vp.scrollLeft = Math.round(maxLeft / 2);
+        vp.scrollTop = clamp(vp.scrollTop, 0, maxTop);
+        syncZoomEdgeBar();
+      }
+
+      async function computeFitMetrics() {
+        if (!state.pdfDoc) return;
+        const page = await state.pdfDoc.getPage(state.currentPage);
+        const unscaled = page.getViewport({ scale: 1 });
+        const availW = Math.max(200, els.scrollViewport.clientWidth - VIEWPORT_PADDING * 2);
+        state.basePageW = unscaled.width;
+        state.basePageH = unscaled.height;
+        state.fitScale = clamp(availW / unscaled.width, 0.4, 3.0);
+      }
+
+      async function setZoomLevel(nextZoom, focalClientX = null, focalClientY = null) {
+        if (!state.pdfDoc) return;
+        const clampedZoom = clamp(+Number(nextZoom).toFixed(2), MIN_ZOOM, MAX_ZOOM);
+
+        if (!state.basePageW || !state.basePageH || !state.fitScale) {
+          await computeFitMetrics();
+        }
+
+        const vp = els.scrollViewport;
+        const vpRect = vp.getBoundingClientRect();
+        const fx = focalClientX !== null ? focalClientX - vpRect.left : vp.clientWidth / 2;
+        const fy = focalClientY !== null ? focalClientY - vpRect.top : vp.clientHeight / 2;
+
+        const spacerRect = els.pageSpacer.getBoundingClientRect();
+        const curW = Math.max(1, state.renderedW || spacerRect.width || state.basePageW * state.fitScale * state.zoom);
+        const curH = Math.max(1, state.renderedH || spacerRect.height || state.basePageH * state.fitScale * state.zoom);
+
+        const normX = clamp((vp.scrollLeft + fx - (spacerRect.left - vpRect.left + vp.scrollLeft)) / curW, 0, 1);
+        const normY = clamp((vp.scrollTop + fy - (spacerRect.top - vpRect.top + vp.scrollTop)) / curH, 0, 1);
+
+        state.zoom = clampedZoom;
+        state.pinchFactor = 1.0;
+        state.pinching = false;
+        els.canvasFrame.style.transform = '';
+        els.pinchBadge.classList.add('hidden');
+
+        const newW = Math.round(state.basePageW * state.fitScale * state.zoom);
+        const newH = Math.round(state.basePageH * state.fitScale * state.zoom);
+
+        await renderActivePage({
+          preserveScroll: false,
+          nextScrollLeft: normX * newW - fx,
+          nextScrollTop: normY * newH - fy,
+        });
+      }
+
+      async function resetToFitWidth() {
+        if (!state.pdfDoc) return;
+        state.zoom = 1.0;
+        state.pinchFactor = 1.0;
+        state.pinching = false;
+        els.canvasFrame.style.transform = '';
+        els.pinchBadge.classList.add('hidden');
+        await computeFitMetrics();
+        await renderActivePage({
+          preserveScroll: false,
+          nextScrollLeft: 0,
+          nextScrollTop: 0,
+        });
+      }
+
+      async function openBook(bookName) {
+        const entry =
+          state.books.find((b) => b.name === bookName) ||
+          state.savedRemoteBooks.find((b) => b.name === bookName);
+        if (!entry) {
+          showToast('Book not found');
+          return false;
+        }
+
+        try {
+          setStatus(entry.isRemote ? 'Loading remote PDF…' : 'Opening PDF…');
+          await teardownPdf();
+
+          const savedProg = getBookProgress(bookName);
+          let docConfig;
+
+          if (entry.isRemote && entry.url) {
+            docConfig = {
+              url: applyCorsProxy(entry.url, entry.proxyPrefix),
+              httpHeaders: buildAuthHeaders(entry.username, entry.password),
+              disableAutoFetch: true,
+              disableStream: true,
+              rangeChunkSize: 65536 * 8,
+            };
+          } else {
+            let buffer = entry._buf || null;
+            if (!buffer && state.storageMode === 'os' && entry.handle) {
+              const file = await entry.handle.getFile();
+              buffer = await file.arrayBuffer();
+            } else if (!buffer) {
+              buffer = await dbGetPdfBuffer(bookName);
+            }
+            if (!buffer) {
+              hideStatus();
+              showToast('Unable to read PDF bytes');
+              return false;
+            }
+            docConfig = {
+              data: new Uint8Array(buffer),
+              disableAutoFetch: true,
+              disableStream: true,
+            };
+          }
+
+          const pdfDoc = await pdfjsLib.getDocument(docConfig).promise;
+
+          state.currentBook = { ...entry };
+          state.pdfDoc = pdfDoc;
+          state.totalPages = pdfDoc.numPages;
+          state.currentPage = clamp(savedProg.page || 1, 1, pdfDoc.numPages);
+          state.zoom = 1.0;
+          state.pinchFactor = 1.0;
+          state.pinching = false;
+
+          els.headerBookTitle.textContent = bookName;
+          els.readerEmptyEl.classList.add('hidden');
+          els.scrollViewport.classList.remove('hidden');
+          els.floatingReaderBar.classList.remove('hidden');
+
+          saveBookProgress(bookName, {
+            page: state.currentPage,
+            totalPages: state.totalPages,
+          });
+          syncBookmarkUI(savedProg.bookmarks || []);
+          renderLibraryList();
+          renderContinueCard();
+          setActiveTab('reader');
+
+          await computeFitMetrics();
+          await renderActivePage({
+            preserveScroll: false,
+            nextScrollLeft: 0,
+            nextScrollTop: 0,
+          });
+          return true;
+        } catch (err) {
+          console.error(err);
+          hideStatus();
+          if (entry.isRemote && entry.url) {
+            showToast('Failed to load remote PDF (check CORS or URL)');
+            showSheetCorsHelper(
+              entry.url,
+              'This remote PDF could not be opened directly in the browser (likely blocked by CORS). Open in a new tab to download it.'
+            );
+          } else {
+            showToast(`Could not open PDF: ${err.message || err}`);
+          }
+          return false;
+        }
+      }
+
+      async function renderActivePage(opts = {}) {
+        if (!state.pdfDoc) return;
+        const direction = opts.direction || null;
+        const preserveScroll = Boolean(opts.preserveScroll);
+        const nextScrollLeft = opts.nextScrollLeft;
+        const nextScrollTop = opts.nextScrollTop;
+
+        if (state.renderTask) {
+          try {
+            state.renderTask.cancel();
+          } catch (_) {}
+          state.renderTask = null;
+        }
+
+        if (direction && state.transition !== 'instant' && !state.isTurning) {
+          state.isTurning = true;
+          const outAnim =
+            state.transition === 'flip'
+              ? direction === 'next'
+                ? 'anim-flip-out-next'
+                : 'anim-flip-out-prev'
+              : direction === 'next'
+              ? 'anim-slide-out-next'
+              : 'anim-slide-out-prev';
+
+          els.canvasFrame.classList.add(outAnim);
+          await new Promise((r) => setTimeout(r, state.transition === 'flip' ? 170 : 125));
+          els.canvasFrame.classList.remove(outAnim);
+        }
+
+        setStatus(`Page ${state.currentPage} of ${state.totalPages}`);
+
+        try {
+          await computeFitMetrics();
+          const scale = state.fitScale * state.zoom;
+          const page = await state.pdfDoc.getPage(state.currentPage);
+          const viewport = page.getViewport({ scale });
+
+          const cssW = Math.max(1, Math.round(viewport.width));
+          const cssH = Math.max(1, Math.round(viewport.height));
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+          els.pdfCanvas.width = Math.max(1, Math.round(viewport.width * dpr));
+          els.pdfCanvas.height = Math.max(1, Math.round(viewport.height * dpr));
+          els.pdfCanvas.style.width = `${cssW}px`;
+          els.pdfCanvas.style.height = `${cssH}px`;
+
+          state.renderedW = cssW;
+          state.renderedH = cssH;
+
+          const ctx = els.pdfCanvas.getContext('2d');
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+          state.renderTask = page.render({ canvasContext: ctx, viewport });
+          await state.renderTask.promise;
+
+          const vp = els.scrollViewport;
+          const sLeft =
+            typeof nextScrollLeft === 'number'
+              ? nextScrollLeft
+              : preserveScroll
+              ? vp.scrollLeft
+              : 0;
+          const sTop =
+            typeof nextScrollTop === 'number'
+              ? nextScrollTop
+              : preserveScroll
+              ? vp.scrollTop
+              : 0;
+
+          layoutSpacerAndScroll(cssW, cssH, sLeft, sTop);
+
+          if (direction && state.transition !== 'instant') {
+            const inAnim =
+              state.transition === 'flip'
+                ? direction === 'next'
+                  ? 'anim-flip-in-next'
+                  : 'anim-flip-in-prev'
+                : direction === 'next'
+                ? 'anim-slide-in-next'
+                : 'anim-slide-in-prev';
+
+            els.canvasFrame.classList.add(inAnim);
+            setTimeout(() => {
+              els.canvasFrame.classList.remove(inAnim);
+              state.isTurning = false;
+            }, 240);
+          } else {
+            state.isTurning = false;
+          }
+
+          if (state.theme === 'eink' && state.einkFlash && direction) {
+            els.pdfCanvas.classList.remove('anim-eink-flash');
+            void els.pdfCanvas.offsetWidth;
+            els.pdfCanvas.classList.add('anim-eink-flash');
+            setTimeout(() => els.pdfCanvas.classList.remove('anim-eink-flash'), 250);
+          }
+
+          const counterText = `${state.currentPage} / ${state.totalPages}`;
+          els.pageCounterLabel.textContent = counterText;
+          els.headerPageLabel.textContent = counterText;
+          els.headerBookMeta.textContent = `Page ${state.currentPage} of ${state.totalPages}`;
+
+          els.prevPageBtn.disabled = state.currentPage <= 1;
+          els.nextPageBtn.disabled = state.currentPage >= state.totalPages;
+          els.headerPrevBtn.disabled = state.currentPage <= 1;
+          els.headerNextBtn.disabled = state.currentPage >= state.totalPages;
+
+          if (state.currentBook) {
+            const updated = saveBookProgress(state.currentBook.name, {
+              page: state.currentPage,
+              totalPages: state.totalPages,
+            });
+            syncBookmarkUI(updated.bookmarks);
+            renderContinueCard();
+          }
+        } catch (err) {
+          state.isTurning = false;
+          if (err?.name !== 'RenderingCancelledException') {
+            console.error(err);
+            showToast(`Render error: ${err.message || err}`);
+          }
+        } finally {
+          hideStatus();
+          state.renderTask = null;
+        }
+      }
+
+      function goToPage(target, forcedDir = null) {
+        if (!state.pdfDoc || state.isTurning) return;
+        const pageNum = clamp(parseInt(target, 10) || 1, 1, state.totalPages);
+        if (pageNum === state.currentPage) return;
+        const dir = forcedDir || (pageNum > state.currentPage ? 'next' : 'prev');
+        state.currentPage = pageNum;
+        renderActivePage({
+          direction: dir,
+          preserveScroll: false,
+          nextScrollLeft: 0,
+          nextScrollTop: 0,
+        });
+      }
+
+      function openJumpDialog() {
+        if (!state.pdfDoc) return;
+        openModal({
+          title: 'Jump to Page',
+          message: `Enter a page number between 1 and ${state.totalPages}.`,
+          confirmLabel: 'Go',
+          fields: [
+            {
+              id: 'pageInput',
+              label: `Page (1–${state.totalPages})`,
+              type: 'number',
+              min: 1,
+              max: state.totalPages,
+              value: String(state.currentPage),
+            },
+          ],
+          onConfirm(vals) {
+            const num = parseInt(vals.pageInput, 10);
+            if (!Number.isFinite(num) || num < 1 || num > state.totalPages) {
+              showToast(`Enter 1 to ${state.totalPages}`);
+              return false;
+            }
+            goToPage(num);
+            return true;
+          },
+        });
+      }
+
+      // =====================================================================
+      // SWIPE PAGE FLIP (DEFAULT ON AT FIT ZOOM), 2D SCROLL, PINCH & FULLSCREEN GESTURES
+      // =====================================================================
+      function bindViewportInteractions() {
+        const vp = els.scrollViewport;
+
+        let touchStartX = 0;
+        let touchStartY = 0;
+        let lastTouchX = 0;
+        let lastTouchY = 0;
+        let touchStartTime = 0;
+        let didPan = false;
+        let lastTapTime = 0;
+
+        // Multi-finger gesture tracking (3-finger tap, 2-finger double-tap, 2-finger swipe down)
+        let multiTouchActive = false;
+        let maxTouchCount = 0;
+        let multiStartTime = 0;
+        let multiStartMidY = 0;
+        let multiMoved = false;
+        let twoFingerSwipeDownTriggered = false;
+        let lastTwoFingerTapTime = 0;
+
+        // Long-press on blank margin to enter Gesture Fullscreen
+        let longPressTimer = null;
+        let longPressStartX = 0;
+        let longPressStartY = 0;
+
+        let initialPinchDist = 0;
+        let mousePanning = false;
+        let mouseLastX = 0;
+        let mouseLastY = 0;
+
+        function clearLongPressTimer() {
+          if (longPressTimer) {
+            clearTimeout(longPressTimer);
+            longPressTimer = null;
+          }
+        }
+
+        function distBetween(a, b) {
+          return Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY);
+        }
+
+        function updateLivePinchVisual() {
+          const previewZoom = clamp(state.zoom * state.pinchFactor, 0.85, MAX_ZOOM);
+          const ratio = previewZoom / Math.max(0.1, state.zoom);
+          const curW = Math.max(1, state.renderedW || state.basePageW * state.fitScale * state.zoom);
+          const curH = Math.max(1, state.renderedH || state.basePageH * state.fitScale * state.zoom);
+
+          els.canvasFrame.style.transform = `scale(${ratio.toFixed(4)})`;
+
+          const vpRect = vp.getBoundingClientRect();
+          const focalLocalX = state.pinchFocalClientX - vpRect.left;
+          const focalLocalY = state.pinchFocalClientY - vpRect.top;
+          const spacerLeftInVp = els.pageSpacer.offsetLeft - vp.scrollLeft;
+          const spacerTopInVp = els.pageSpacer.offsetTop - vp.scrollTop;
+
+          const docPointX = state.pinchNormX * curW * ratio;
+          const docPointY = state.pinchNormY * curH * ratio;
+
+          const desiredLeft = spacerLeftInVp + vp.scrollLeft + docPointX - focalLocalX;
+          els.scrollViewport.scrollLeft = clamp(desiredLeft, 0, maxLeft);
+          els.scrollViewport.scrollTop = clamp(desiredTop, 0, maxTop);
+
+          if (els.pinchBadgeText) {
+            els.pinchBadgeText.textContent = `${Math.round(clamp(previewZoom, MIN_ZOOM, MAX_ZOOM) * 100)}%`;
+          } else {
+            els.pinchBadge.textContent = `${Math.round(clamp(previewZoom, MIN_ZOOM, MAX_ZOOM) * 100)}%`;
+          }
+          els.pinchBadge.classList.remove('hidden');
+          syncZoomEdgeBar();
+        }
+
+        vp.addEventListener(
+          'touchstart',
+          (e) => {
+            if (!state.pdfDoc) return;
+
+            if (e.touches.length >= 2) {
+              clearLongPressTimer();
+              multiTouchActive = true;
+              maxTouchCount = Math.max(maxTouchCount, e.touches.length);
+              if (!multiStartTime) {
+                multiStartTime = Date.now();
+                multiMoved = false;
+                twoFingerSwipeDownTriggered = false;
+              }
+              let sumY = 0;
+              for (let i = 0; i < e.touches.length; i++) {
+                sumY += e.touches[i].clientY;
+              }
+              multiStartMidY = sumY / e.touches.length;
+            }
+
+            if (e.touches.length === 2) {
+              const t1 = e.touches[0];
+              const t2 = e.touches[1];
+              initialPinchDist = Math.max(10, distBetween(t1, t2));
+              state.pinching = true;
+              state.pinchFactor = 1.0;
+              didPan = true;
+
+              const midX = (t1.clientX + t2.clientX) / 2;
+              const midY = (t1.clientY + t2.clientY) / 2;
+              state.pinchFocalClientX = midX;
+              state.pinchFocalClientY = midY;
+
+              const vpRect = vp.getBoundingClientRect();
+              const spacerRect = els.pageSpacer.getBoundingClientRect();
+              const curW = Math.max(1, state.renderedW || spacerRect.width);
+              const curH = Math.max(1, state.renderedH || spacerRect.height);
+
+              const localXInSpacer = vp.scrollLeft + (midX - vpRect.left) - (spacerRect.left - vpRect.left + vp.scrollLeft);
+              const localYInSpacer = vp.scrollTop + (midY - vpRect.top) - (spacerRect.top - vpRect.top + vp.scrollTop);
+
+              state.pinchNormX = clamp(localXInSpacer / curW, 0, 1);
+              state.pinchNormY = clamp(localYInSpacer / curH, 0, 1);
+
+              updateLivePinchVisual();
+              return;
+            }
+
+            if (e.touches.length === 1 && !multiTouchActive && !state.pinching) {
+              const t = e.touches[0];
+              touchStartX = t.clientX;
+              touchStartY = t.clientY;
+              lastTouchX = t.clientX;
+              lastTouchY = t.clientY;
+              touchStartTime = Date.now();
+              didPan = false;
+
+              if (!e.target.closest('#canvasFrame') && !state.gestureFullscreen) {
+                longPressStartX = t.clientX;
+                longPressStartY = t.clientY;
+                clearLongPressTimer();
+                longPressTimer = setTimeout(() => {
+                  longPressTimer = null;
+                  didPan = true;
+                  setGestureFullscreen(true);
+                }, 550);
+              }
+            }
+          },
+          { passive: true }
+        );
+
+        vp.addEventListener(
+          'touchmove',
+          (e) => {
+            if (!state.pdfDoc) return;
+
+            if (longPressTimer && e.touches.length === 1) {
+              const t0 = e.touches[0];
+              if (Math.hypot(t0.clientX - longPressStartX, t0.clientY - longPressStartY) > 10) {
+                clearLongPressTimer();
+              }
+            }
+
+            if (multiTouchActive && e.touches.length >= 2) {
+              maxTouchCount = Math.max(maxTouchCount, e.touches.length);
+              let sumY = 0;
+              for (let i = 0; i < e.touches.length; i++) {
+                sumY += e.touches[i].clientY;
+              }
+              const curMidY = sumY / e.touches.length;
+              const deltaFromStartY = curMidY - multiStartMidY;
+              if (Math.abs(deltaFromStartY) > 14) {
+                multiMoved = true;
+              }
+
+              // Two-finger swipe down exits Gesture Fullscreen
+              if (
+                state.gestureFullscreen &&
+                e.touches.length === 2 &&
+                !twoFingerSwipeDownTriggered &&
+                deltaFromStartY > 95 &&
+                Math.abs(state.pinchFactor - 1.0) < 0.25
+              ) {
+                twoFingerSwipeDownTriggered = true;
+                state.pinching = false;
+                state.pinchFactor = 1.0;
+                els.pinchBadge.classList.add('hidden');
+                els.canvasFrame.style.transform = '';
+                setGestureFullscreen(false);
+                return;
+              }
+            }
+
+            if (e.touches.length === 2 && state.pinching) {
+              if (e.cancelable) e.preventDefault();
+              const t1 = e.touches[0];
+              const t2 = e.touches[1];
+              const curDist = Math.max(10, distBetween(t1, t2));
+              const step = curDist / initialPinchDist;
+              initialPinchDist = curDist;
+
+              state.pinchFocalClientX = (t1.clientX + t2.clientX) / 2;
+              state.pinchFocalClientY = (t1.clientY + t2.clientY) / 2;
+
+              const minFactor = 0.85 / Math.max(1, state.zoom);
+              const maxFactor = MAX_ZOOM / Math.max(1, state.zoom);
+              state.pinchFactor = clamp(state.pinchFactor * step, minFactor, maxFactor);
+              updateLivePinchVisual();
+              return;
+            }
+
+            if (e.touches.length === 1 && !state.pinching) {
+              if (e.cancelable) e.preventDefault();
+              const t = e.touches[0];
+              const dx = t.clientX - lastTouchX;
+              const dy = t.clientY - lastTouchY;
+              lastTouchX = t.clientX;
+              lastTouchY = t.clientY;
+
+              if (Math.hypot(t.clientX - touchStartX, t.clientY - touchStartY) > 6) {
+                didPan = true;
+              }
+
+              const maxLeft = Math.max(0, vp.scrollWidth - vp.clientWidth);
+              const maxTop = Math.max(0, vp.scrollHeight - vp.clientHeight);
+              vp.scrollLeft = clamp(vp.scrollLeft - dx, 0, maxLeft);
+              vp.scrollTop = clamp(vp.scrollTop - dy, 0, maxTop);
+              syncZoomEdgeBar();
+            }
+          },
+          { passive: false }
+        );
+
+        vp.addEventListener(
+          'touchend',
+          async (e) => {
+            if (!state.pdfDoc) return;
+            clearLongPressTimer();
+
+            if (multiTouchActive) {
+              if (e.touches.length === 0) {
+                const elapsedMulti = Date.now() - multiStartTime;
+                const count = maxTouchCount;
+                const wasStationary = !multiMoved && Math.abs(state.pinchFactor - 1.0) < 0.14;
+
+                state.pinching = false;
+                state.pinchFactor = 1.0;
+                els.pinchBadge.classList.add('hidden');
+                els.canvasFrame.style.transform = '';
+
+                multiTouchActive = false;
+                maxTouchCount = 0;
+                multiStartTime = 0;
+
+                if (twoFingerSwipeDownTriggered) {
+                  twoFingerSwipeDownTriggered = false;
+                  return;
+                }
+
+                // Three-finger tap toggles Gesture Fullscreen
+                if (count >= 3 && wasStationary && elapsedMulti < 420) {
+                  await toggleGestureFullscreen();
+                  return;
+                }
+
+                // Two-finger double-tap toggles Gesture Fullscreen
+                if (count === 2 && wasStationary && elapsedMulti < 340) {
+                  const now = Date.now();
+                  if (now - lastTwoFingerTapTime < 340) {
+                    lastTwoFingerTapTime = 0;
+                    await toggleGestureFullscreen();
+                    return;
+                  }
+                  lastTwoFingerTapTime = now;
+                }
+
+                if (state.zoom <= 1.04) {
+                  await resetToFitWidth();
+                } else {
+                  await renderActivePage({ preserveScroll: true });
+                }
+                return;
+              }
+
+              if (e.touches.length === 1 && state.pinching) {
+                const targetZoom = clamp(+(state.zoom * state.pinchFactor).toFixed(2), MIN_ZOOM, MAX_ZOOM);
+                const fx = state.pinchFocalClientX;
+                const fy = state.pinchFocalClientY;
+                state.pinching = false;
+                state.pinchFactor = 1.0;
+                els.pinchBadge.classList.add('hidden');
+                els.canvasFrame.style.transform = '';
+                if (targetZoom <= 1.04) {
+                  await resetToFitWidth();
+                } else {
+                  await setZoomLevel(targetZoom, fx, fy);
+                }
+              }
+              return;
+            }
+
+            if (state.pinching || e.changedTouches.length !== 1) return;
+
+            const endTouch = e.changedTouches[0];
+            const totalDx = endTouch.clientX - touchStartX;
+            const totalDy = endTouch.clientY - touchStartY;
+            const elapsed = Date.now() - touchStartTime;
+
+            // Swipe left/right to turn page (enabled BY DEFAULT when at/near fit zoom and not horizontally overflowing)
+            const hasHorizontalOverflow = vp.scrollWidth > vp.clientWidth + 4;
+            if (
+              state.swipeToTurn &&
+              state.zoom <= 1.04 &&
+              !hasHorizontalOverflow &&
+              elapsed < 600 &&
+              Math.abs(totalDx) > 56 &&
+              Math.abs(totalDx) > Math.abs(totalDy) * 1.45
+            ) {
+              if (totalDx < 0 && state.currentPage < state.totalPages) {
+                goToPage(state.currentPage + 1, 'next');
+                return;
+              }
+              if (totalDx > 0 && state.currentPage > 1) {
+                goToPage(state.currentPage - 1, 'prev');
+                return;
+              }
+            }
+
+            // Double-tap zoom toggle
+            if (!didPan && Math.abs(totalDx) < 12 && Math.abs(totalDy) < 12 && elapsed < 260) {
+              const now = Date.now();
+              if (now - lastTapTime < 300) {
+                lastTapTime = 0;
+                if (state.zoom > 1.04) {
+                  await resetToFitWidth();
+                } else {
+                  await setZoomLevel(2.0, endTouch.clientX, endTouch.clientY);
+                }
+                return;
+              }
+              lastTapTime = now;
+
+              // Single tap in center zone temporarily peeks the Gesture Fullscreen HUD
+              if (state.gestureFullscreen) {
+                const rect = vp.getBoundingClientRect();
+                const relX = (endTouch.clientX - rect.left) / Math.max(1, rect.width);
+                const relY = (endTouch.clientY - rect.top) / Math.max(1, rect.height);
+                if (relX > 0.25 && relX < 0.75 && relY > 0.25 && relY < 0.75) {
+                  setTimeout(() => {
+                    if (lastTapTime === now && state.gestureFullscreen) {
+                      showGesturePeekHud(2800);
+                    }
+                  }, 310);
+                }
+              }
+            }
+          },
+          { passive: true }
+        );
+
+        // Mouse drag 2D panning when zoomed or overflowing
+        vp.addEventListener('mousedown', (e) => {
+          if (e.button !== 0 || !state.pdfDoc) return;
+          const overflowing = vp.scrollWidth > vp.clientWidth + 2 || vp.scrollHeight > vp.clientHeight + 2;
+          if (!overflowing && state.zoom <= 1.01) return;
+          mousePanning = true;
+          mouseLastX = e.clientX;
+          mouseLastY = e.clientY;
+          vp.style.cursor = 'grabbing';
+        });
+
+        window.addEventListener('mousemove', (e) => {
+          if (!mousePanning) return;
+          const dx = e.clientX - mouseLastX;
+          const dy = e.clientY - mouseLastY;
+          mouseLastX = e.clientX;
+          mouseLastY = e.clientY;
+          const maxLeft = Math.max(0, vp.scrollWidth - vp.clientWidth);
+          const maxTop = Math.max(0, vp.scrollHeight - vp.clientHeight);
+          vp.scrollLeft = clamp(vp.scrollLeft - dx, 0, maxLeft);
+          vp.scrollTop = clamp(vp.scrollTop - dy, 0, maxTop);
+          syncZoomEdgeBar();
+        });
+
+        window.addEventListener('mouseup', () => {
+          if (!mousePanning) return;
+          mousePanning = false;
+          vp.style.cursor = '';
+        });
+
+        // Ctrl/Cmd + wheel zoom & Shift+wheel horizontal pan
+        vp.addEventListener(
+          'wheel',
+          (e) => {
+            if (!state.pdfDoc) return;
+            if (e.ctrlKey || e.metaKey) {
+              e.preventDefault();
+              const step = e.deltaY < 0 ? 0.25 : -0.25;
+              setZoomLevel(state.zoom + step, e.clientX, e.clientY);
+              return;
+            }
+            if (e.shiftKey && Math.abs(e.deltaX) < Math.abs(e.deltaY)) {
+              e.preventDefault();
+              const maxLeft = Math.max(0, vp.scrollWidth - vp.clientWidth);
+              vp.scrollLeft = clamp(vp.scrollLeft + e.deltaY, 0, maxLeft);
+              syncZoomEdgeBar();
+            }
+          },
+          { passive: false }
+        );
+
+        vp.addEventListener('scroll', syncZoomEdgeBar, { passive: true });
+      }
+
+      // =====================================================================
+      // SHEET & MODAL CONTROLLERS
+      // =====================================================================
+      function openSheet({ title, subtitle = '', renderContent }) {
+        els.sheetTitle.textContent = title;
+        els.sheetSubtitle.textContent = subtitle;
+        els.sheetBody.innerHTML = '';
+        renderContent(els.sheetBody);
+        refreshIcons();
+        els.sheetOverlay.classList.remove('hidden');
+      }
+
+      function closeSheet() {
+        els.sheetOverlay.classList.add('hidden');
+        if (!isWideScreen()) {
+          state.activeTab = state.currentBook && !els.readerPanel.classList.contains('hidden') ? 'reader' : 'library';
+          syncTabVisuals();
+        } else {
+          state.activeTab = state.currentBook ? 'reader' : 'library';
+          syncTabVisuals();
+        }
+      }
+
+      function openModal({ title, message, confirmLabel = 'Confirm', fields = [], onConfirm }) {
+        els.modalTitle.textContent = title;
+        els.modalMessage.textContent = message;
+        if (els.modalConfirmLabelText) {
+          els.modalConfirmLabelText.textContent = confirmLabel;
+        } else {
+          els.modalConfirmBtn.textContent = confirmLabel;
+        }
+        els.modalFields.innerHTML = '';
+        els.modalHelperBox.innerHTML = '';
+        els.modalHelperBox.classList.add('hidden');
+
+        const inputs = {};
+        fields.forEach((f) => {
+          const group = document.createElement('div');
+          group.className = 'space-y-1';
+
+          const lbl = document.createElement('label');
+          lbl.className = 'block text-xs font-semibold';
+          lbl.style.color = 'var(--text-muted)';
+          lbl.textContent = f.label;
+          group.appendChild(lbl);
+
+          let fieldEl;
+          if (f.type === 'select') {
+            fieldEl = document.createElement('select');
+            fieldEl.className = 'w-full h-11 px-3 text-sm rounded-xl focus:outline-none';
+            (f.options || []).forEach((opt) => {
+              const option = document.createElement('option');
+              option.value = opt.value;
+              option.textContent = opt.label;
+              if (opt.value === f.value) option.selected = true;
+              fieldEl.appendChild(option);
+            });
+          } else {
+            fieldEl = document.createElement('input');
+            fieldEl.type = f.type || 'text';
+            fieldEl.placeholder = f.placeholder || '';
+            fieldEl.value = f.value ?? '';
+            if (f.min !== undefined) fieldEl.min = f.min;
+            if (f.max !== undefined) fieldEl.max = f.max;
+            fieldEl.className = 'w-full h-11 px-3.5 text-sm rounded-xl focus:outline-none select-text';
+          }
+          fieldEl.style.backgroundColor = 'var(--bg-elevated)';
+          fieldEl.style.color = 'var(--text-primary)';
+          fieldEl.style.border = '1px solid var(--border-subtle)';
+          inputs[f.id] = fieldEl;
+          group.appendChild(fieldEl);
+          els.modalFields.appendChild(group);
+        });
+
+        state.onModalConfirm = async () => {
+          const payload = {};
+          Object.keys(inputs).forEach((key) => {
+            payload[key] = inputs[key].value;
+          });
+          if (typeof onConfirm === 'function') {
+            const ok = await onConfirm(payload);
+            if (ok !== false) closeModal();
+          } else {
+            closeModal();
+          }
+        };
+
+        els.modalOverlay.classList.remove('hidden');
+        refreshIcons();
+        const firstInput = els.modalFields.querySelector('input, select');
+        if (firstInput) setTimeout(() => firstInput.focus(), 50);
+      }
+
+      function closeModal() {
+        state.onModalConfirm = null;
+        els.modalOverlay.classList.add('hidden');
+      }
+
+      // =====================================================================
+      // WIRING ALL CONTROLS & GLOBAL ERROR HANDLERS
+      // =====================================================================
+      function wireEvents() {
+        els.tabLibraryBtn.onclick = () => setActiveTab('library');
+        els.tabReaderBtn.onclick = () => setActiveTab('reader');
+        els.tabBookmarksBtn.onclick = () => {
+          state.activeTab = 'bookmarks';
+          syncTabVisuals();
+          openBookmarksSheet();
+        };
+        els.tabDisplayBtn.onclick = () => {
+          state.activeTab = 'display';
+          syncTabVisuals();
+          openDisplaySheet();
+        };
+
+        els.headerBackBtn.onclick = () => {
+          if (state.gestureFullscreen) {
+            setGestureFullscreen(false);
+          } else {
+            setActiveTab('library');
+          }
+        };
+        els.exitGestureFullscreenBtn.onclick = () => setGestureFullscreen(false);
+        els.headerPrevBtn.onclick = () => goToPage(state.currentPage - 1, 'prev');
+        els.headerNextBtn.onclick = () => goToPage(state.currentPage + 1, 'next');
+        els.headerJumpBtn.onclick = openJumpDialog;
+        els.headerBookmarkBtn.onclick = handleBookmarkButton;
+        els.headerDisplayBtn.onclick = openDisplaySheet;
+
+        els.headerSourceBtn.onclick = () => {
+          openSheet({
+            title: 'Library Source',
+            subtitle: 'Switch between Device Vault, OS Folder, or Remote Folder',
+            renderContent(body) {
+              const makeOption = (iconName, label, onClick, isAccent = false) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'w-full min-h-[48px] px-4 rounded-xl text-left text-sm font-semibold flex items-center gap-2.5';
+                btn.style.backgroundColor = isAccent ? 'var(--accent-soft)' : 'var(--bg-elevated)';
+                if (isAccent) btn.style.color = 'var(--accent)';
+                btn.appendChild(createLucideIconEl(iconName, 'lucide-icon-sm'));
+                const span = document.createElement('span');
+                span.textContent = label;
+                btn.appendChild(span);
+                btn.onclick = onClick;
+                return btn;
+              };
+
+              const vaultBtn = makeOption('hard-drive', 'Device Vault (IndexedDB)', async () => {
+                closeSheet();
+                state.storageMode = 'vault';
+                state.dirHandle = null;
+                state.remoteFolderCfg = null;
+                updateSourceLabels();
+                await refreshLibrary();
+                showToast('Switched to Device Vault');
+              });
+
+              const osBtn = makeOption('folder-open', 'Local OS Folder (showDirectoryPicker)', () => {
+                closeSheet();
+                connectLocalOsFolder();
+              });
+
+              const remBtn = makeOption('globe', 'Remote Folder (WebDAV / JSON / HTML)', () => {
+                closeSheet();
+                openRemoteFolderDialog();
+              });
+
+              body.appendChild(vaultBtn);
+              body.appendChild(osBtn);
+              body.appendChild(remBtn);
+
+              if (state.storageMode !== 'vault') {
+                const refBtn = makeOption('refresh-cw', 'Refresh Current Folder', async () => {
+                  closeSheet();
+                  await refreshLibrary();
+                  showToast('Refreshed');
+                }, true);
+                body.appendChild(refBtn);
+              }
+              refreshIcons();
+            },
+          });
+        };
+
+        // Library actions
+        els.addLocalPdfBtn.onclick = () => els.pdfFileInput.click();
+        els.emptyAddBtn.onclick = () => els.pdfFileInput.click();
+        els.samplePdfBtn.onclick = createAndOpenSamplePdf;
+        els.emptySampleBtn.onclick = createAndOpenSamplePdf;
+        els.remoteUrlBtn.onclick = openRemoteUrlDialog;
+        els.emptyUrlBtn.onclick = openRemoteUrlDialog;
+
+        els.folderSourceBtn.onclick = () => {
+          openSheet({
+            title: 'Connect Folder',
+            subtitle: 'Choose a local directory or a remote server folder',
+            renderContent(body) {
+              const osBtn = document.createElement('button');
+              osBtn.type = 'button';
+              osBtn.className = 'w-full min-h-[48px] px-4 rounded-xl text-left text-sm font-semibold flex items-center gap-2.5';
+              osBtn.style.backgroundColor = 'var(--bg-elevated)';
+              osBtn.appendChild(createLucideIconEl('folder-open', 'lucide-icon-sm'));
+              const osTxt = document.createElement('span');
+              osTxt.textContent = 'Local OS Folder';
+              osBtn.appendChild(osTxt);
+              osBtn.onclick = () => {
+                closeSheet();
+                connectLocalOsFolder();
+              };
+
+              const remBtn = document.createElement('button');
+              remBtn.type = 'button';
+              remBtn.className = 'w-full min-h-[48px] px-4 rounded-xl text-left text-sm font-semibold flex items-center gap-2.5';
+              remBtn.style.backgroundColor = 'var(--bg-elevated)';
+              remBtn.appendChild(createLucideIconEl('globe', 'lucide-icon-sm'));
+              const remTxt = document.createElement('span');
+              remTxt.textContent = 'Remote Folder (WebDAV / JSON / HTML)';
+              remBtn.appendChild(remTxt);
+              remBtn.onclick = () => {
+                closeSheet();
+                openRemoteFolderDialog();
+              };
+
+              body.appendChild(osBtn);
+              body.appendChild(remBtn);
+              refreshIcons();
+            },
+          });
+        };
+
+        els.pdfFileInput.onchange = (e) => {
+          if (e.target.files?.length) {
+            handleImportedFiles(e.target.files);
+            e.target.value = '';
+          }
+        };
+
+        els.librarySearchInput.oninput = renderLibraryList;
+
+        els.continueReadingBtn.onclick = () => {
+          const last = getLastOpenedName();
+          if (last) openBook(last);
+        };
+
+        // Book row click & book context menu
+        els.bookListEl.onclick = async (e) => {
+          const menuBtn = e.target.closest('button[data-book-menu]');
+          const card = e.target.closest('.book-card');
+          if (!card) return;
+          const bookName = decodeURIComponent(card.dataset.bookName);
+          const bookObj =
+            state.books.find((b) => b.name === bookName) ||
+            state.savedRemoteBooks.find((b) => b.name === bookName);
+
+          if (menuBtn) {
+            e.stopPropagation();
+            openSheet({
+              title: bookName,
+              subtitle: bookObj?.isRemote ? bookObj.url : 'PDF Actions',
+              renderContent(body) {
+                const addMenuBtn = (iconName, label, onClick, danger = false) => {
+                  const btn = document.createElement('button');
+                  btn.type = 'button';
+                  btn.className = `w-full min-h-[48px] px-4 rounded-xl text-left text-sm font-semibold flex items-center gap-2.5 ${danger ? 'text-rose-500' : ''}`;
+                  btn.style.backgroundColor = 'var(--bg-elevated)';
+                  btn.appendChild(createLucideIconEl(iconName, 'lucide-icon-sm'));
+                  const span = document.createElement('span');
+                  span.textContent = label;
+                  btn.appendChild(span);
+                  btn.onclick = onClick;
+                  return btn;
+                };
+
+                const openItem = addMenuBtn('book-open', 'Open Book', () => {
+                  closeSheet();
+                  openBook(bookName);
+                });
+
+                const exportItem = addMenuBtn('download', 'Download / Export PDF', async () => {
+                  closeSheet();
+                  if (bookObj) await exportBookFile(bookObj);
+                });
+
+                const resetItem = addMenuBtn('rotate-ccw', 'Reset Progress to Page 1', () => {
+                  closeSheet();
+                  saveBookProgress(bookName, { page: 1 });
+                  renderLibraryList();
+                  renderContinueCard();
+                  showToast('Progress reset to page 1');
+                });
+
+                body.appendChild(openItem);
+                body.appendChild(exportItem);
+                body.appendChild(resetItem);
+
+                if (!bookObj?.isRemote && state.storageMode === 'vault') {
+                  const renameItem = addMenuBtn('pencil', 'Rename PDF', () => {
+                    closeSheet();
+                    openModal({
+                      title: 'Rename PDF',
+                      message: 'Choose a new file name.',
+                      confirmLabel: 'Rename',
+                      fields: [{ id: 'newName', label: 'File Name', type: 'text', value: bookName }],
+                      async onConfirm(vals) {
+                        let nextName = (vals.newName || '').trim();
+                        if (!nextName) {
+                          showToast('Enter a file name');
+                          return false;
+                        }
+                        if (!nextName.toLowerCase().endsWith('.pdf')) nextName = `${nextName}.pdf`;
+                        if (nextName === bookName) return true;
+                        const ok = await dbRenamePdf(bookName, nextName);
+                        if (!ok) {
+                          showToast('Rename failed');
+                          return false;
+                        }
+                        if (state.currentBook && state.currentBook.name === bookName) {
+                          state.currentBook.name = nextName;
+                          els.headerBookTitle.textContent = nextName;
+                        }
+                        await refreshLibrary();
+                        showToast(`Renamed to ${nextName}`);
+                        return true;
+                      },
+                    });
+                  });
+                  body.appendChild(renameItem);
+
+                  const delItem = addMenuBtn('trash-2', 'Delete from Device Vault', async () => {
+                    closeSheet();
+                    await dbDeletePdf(bookName);
+                    if (state.currentBook && state.currentBook.name === bookName) {
+                      state.currentBook = null;
+                      await teardownPdf();
+                      els.readerEmptyEl.classList.remove('hidden');
+                      els.scrollViewport.classList.add('hidden');
+                      els.floatingReaderBar.classList.add('hidden');
+                      els.zoomEdgeBar.classList.add('hidden');
+                      syncBookmarkUI([]);
+                      syncHeaderMode();
+                    }
+                    await refreshLibrary();
+                    showToast('Deleted PDF');
+                  }, true);
+                  body.appendChild(delItem);
+                } else if (bookObj?.isRemote) {
+                  const remItem = addMenuBtn('trash-2', 'Remove Saved Remote URL', async () => {
+                    closeSheet();
+                    removeRemoteBook(bookName);
+                    await refreshLibrary();
+                    showToast('Removed remote entry');
+                  }, true);
+                  body.appendChild(remItem);
+                }
+                refreshIcons();
+              },
+            });
+            return;
+          }
+
+          await openBook(bookName);
+        };
+
+        // Reader & Zoom controls
+        els.prevPageBtn.onclick = () => goToPage(state.currentPage - 1, 'prev');
+        els.nextPageBtn.onclick = () => goToPage(state.currentPage + 1, 'next');
+        els.jumpPageBtn.onclick = openJumpDialog;
+        els.zoomInBtn.onclick = () => setZoomLevel(state.zoom + 0.25);
+        els.zoomOutBtn.onclick = () => setZoomLevel(state.zoom - 0.25);
+        els.fitWidthBtn.onclick = resetToFitWidth;
+        els.barBookmarksBtn.onclick = openBookmarksSheet;
+
+        els.edgeLeftBtn.onclick = () => {
+          scrollToLeftEdge();
+          showToast('Left edge (0px)');
+        };
+        els.edgeCenterBtn.onclick = () => {
+          scrollToCenter();
+          showToast('Centered');
+        };
+        els.edgeFitBtn.onclick = resetToFitWidth;
+
+        // Sheet & Modal controls
+        els.sheetCloseBtn.onclick = closeSheet;
+        els.sheetOverlay.onclick = (e) => {
+          if (e.target === els.sheetOverlay) closeSheet();
+        };
+
+        els.modalCancelBtn.onclick = closeModal;
+        els.modalOverlay.onclick = (e) => {
+          if (e.target === els.modalOverlay) closeModal();
+        };
+        els.modalConfirmBtn.onclick = () => {
+          if (typeof state.onModalConfirm === 'function') state.onModalConfirm();
+        };
+
+        // Resize & Keyboard
+        window.addEventListener('resize', () => {
+          setActiveTab(state.activeTab);
+          if (state.pdfDoc) {
+            renderActivePage({ preserveScroll: true });
+          }
+        });
+
+        window.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') {
+            if (!els.modalOverlay.classList.contains('hidden')) {
+              closeModal();
+              return;
+            }
+            if (!els.sheetOverlay.classList.contains('hidden')) {
+              closeSheet();
+              return;
+            }
+            if (state.gestureFullscreen) {
+              setGestureFullscreen(false);
+              return;
+            }
+          }
+          if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+          if (!state.pdfDoc) return;
+          if (e.key === 'ArrowRight') goToPage(state.currentPage + 1, 'next');
+          if (e.key === 'ArrowLeft') goToPage(state.currentPage - 1, 'prev');
+        });
+
+        document.addEventListener('fullscreenchange', () => {
+          if (!document.fullscreenElement && state.gestureFullscreen) {
+            setGestureFullscreen(false, { announce: false });
+          }
+        });
+
+        window.addEventListener('error', (event) => {
+          if (event?.message) showToast(`Error: ${event.message}`);
+        });
+
+        window.addEventListener('unhandledrejection', (event) => {
+          const reason = event?.reason?.message || event?.reason || 'Unhandled error';
+          showToast(`Error: ${reason}`);
+        });
+      }
+
+      // =====================================================================
+      // STARTUP
+      // =====================================================================
+      window.addEventListener('DOMContentLoaded', async () => {
+        loadSavedPrefs();
+        applyTheme(state.theme);
+        if (state.gestureFullscreen) {
+          document.documentElement.classList.add('gesture-fullscreen');
+        }
+        await initDB();
+        wireEvents();
+        bindViewportInteractions();
+        refreshIcons();
+        await refreshLibrary();
+        setActiveTab(state.gestureFullscreen ? 'reader' : 'library');
+      });
+    })();
+  </script>
+</body>
+</html>
