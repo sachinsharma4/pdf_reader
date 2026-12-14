@@ -241,6 +241,8 @@ function openDisplaySheet() {
       };
       body.appendChild(installRowBtn);
 
+      body.appendChild(annotToggleButton());
+
       const transLabel = document.createElement('p');
       transLabel.className = 'text-xs font-bold uppercase tracking-wider pt-1';
       transLabel.style.color = 'var(--text-muted)';

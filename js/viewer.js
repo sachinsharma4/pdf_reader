@@ -333,6 +333,7 @@ async function renderActivePage(opts = {}) {
 
     state.renderTask = page.render({ canvasContext: ctx, viewport });
     await state.renderTask.promise;
+    onPageRendered(page, viewport).catch(console.warn);
 
     const vp = els.scrollViewport;
     const sLeft =
