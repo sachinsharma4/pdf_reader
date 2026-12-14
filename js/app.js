@@ -55,7 +55,13 @@ function wireEvents() {
   els.headerNextBtn.onclick = () => goToPage(state.currentPage + 1, 'next');
   els.headerJumpBtn.onclick = openJumpDialog;
   els.headerBookmarkBtn.onclick = handleBookmarkButton;
-  els.headerDisplayBtn.onclick = openDisplaySheet;
+  els.headerMenuBtn.onclick = () => {
+    openDisplaySheet();
+  };
+  els.headerDisplayBtn?.addEventListener('click', (e) => {
+  e.preventDefault();
+  cycleTheme();
+});
 
   els.headerSourceBtn.onclick = () => {
     openSheet({
