@@ -1,5 +1,5 @@
 // Bump the version whenever you change any file
-const CACHE = 'foliovault-v2';
+const CACHE = 'foliovault-v4';
 const LOCAL = [
   "./",
   "index.html",
@@ -19,9 +19,14 @@ const LOCAL = [
   "js/viewer.js",
   "js/gestures.js",
   "js/dialogs.js",
+  "js/annotations.js",
   "js/app.js"
 ];
 const CDN = [
+  "https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js",
+  "https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.2.4/purify.min.js",
+  "https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js",
+  "https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css",
   "https://cdn.tailwindcss.com",
   "https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js",
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
