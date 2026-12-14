@@ -119,6 +119,7 @@ const els = {
   headerBookmarkIcon: document.getElementById('headerBookmarkIcon'),
   headerDisplayBtn: document.getElementById('headerDisplayBtn'),
   headerSourceBtn: document.getElementById('headerSourceBtn'),
+  headerMenuBtn: document.getElementById('headerMenuBtn'),
   sourceModeIcon: document.getElementById('sourceModeIcon'),
   sourcePillLabel: document.getElementById('sourcePillLabel'),
 
