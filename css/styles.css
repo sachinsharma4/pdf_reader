@@ -40,32 +40,6 @@ html[data-theme="night"] {
   --canvas-bg: #FFFFFF;
 }
 
-html[data-theme="eink"] {
-  --bg-app: #EAE5DA;
-  --bg-surface: #F4F1EA;
-  --bg-elevated: #E3DDD0;
-  --text-primary: #111111;
-  --text-muted: #4A463F;
-  --border-subtle: #C9C2B3;
-  --accent: #111111;
-  --accent-soft: #E5DFD2;
-  --canvas-filter: grayscale(100%) contrast(1.18) brightness(0.98);
-  --canvas-bg: #F4F1EA;
-}
-
-html[data-theme="bw"] {
-  --bg-app: #E5E5E5;
-  --bg-surface: #FFFFFF;
-  --bg-elevated: #F2F2F2;
-  --text-primary: #000000;
-  --text-muted: #525252;
-  --border-subtle: #BDBDBD;
-  --accent: #000000;
-  --accent-soft: #EAEAEA;
-  --canvas-filter: grayscale(100%) contrast(1.24);
-  --canvas-bg: #FFFFFF;
-}
-
 html, body {
   height: 100dvh;
   max-height: 100dvh;
@@ -128,16 +102,16 @@ html, body {
   border-radius: 9999px;
 }
 
+@media (hover: none) and (pointer: coarse) {
+  ::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 .page-sheet-shadow {
   box-shadow: 0 12px 30px -8px rgba(2, 6, 23, 0.18), 0 4px 12px -2px rgba(2, 6, 23, 0.08);
 }
 
-html[data-theme="eink"] .page-sheet-shadow,
-html[data-theme="bw"] .page-sheet-shadow {
-  box-shadow: 0 2px 0 1px var(--border-subtle);
-}
-
-/* Pure block-flow 2D scroll viewport (never flex-centered so left edge never clips on zoom) */
 #scrollViewport {
   display: block;
   text-align: center;
@@ -151,7 +125,6 @@ html[data-theme="bw"] .page-sheet-shadow {
   perspective: 1400px;
 }
 
-/* Exact layout box inside scrollViewport; margin-left stays >= 0 for left-safe scrolling */
 #pageSpacer {
   position: relative;
   display: inline-block;
@@ -160,7 +133,6 @@ html[data-theme="bw"] .page-sheet-shadow {
   margin: 0;
 }
 
-/* Live transform anchor for pinch-to-zoom and 3D/slide page transitions */
 #canvasFrame {
   width: 100%;
   height: 100%;
@@ -221,25 +193,32 @@ html[data-theme="bw"] .page-sheet-shadow {
   100% { transform: translateX(0); opacity: 1; }
 }
 
-@keyframes einkRefreshFlash {
-  0% { filter: var(--canvas-filter) brightness(0.66) contrast(1.4); }
-  45% { filter: var(--canvas-filter) brightness(1.12) contrast(0.86); }
-  100% { filter: var(--canvas-filter); }
+.anim-flip-out-next {
+  animation: flipOutForward 0.2s cubic-bezier(0.32, 0, 0.67, 1) forwards;
+}
+.anim-flip-in-next {
+  animation: flipInForward 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.anim-flip-out-prev {
+  animation: flipOutBackward 0.2s cubic-bezier(0.32, 0, 0.67, 1) forwards;
+}
+.anim-flip-in-prev {
+  animation: flipInBackward 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-.anim-flip-out-next { animation: flipOutForward 0.2s cubic-bezier(0.32, 0, 0.67, 1) forwards; }
-.anim-flip-in-next { animation: flipInForward 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-.anim-flip-out-prev { animation: flipOutBackward 0.2s cubic-bezier(0.32, 0, 0.67, 1) forwards; }
-.anim-flip-in-prev { animation: flipInBackward 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.anim-slide-out-next {
+  animation: slideOutLeft 0.15s ease-out forwards;
+}
+.anim-slide-in-next {
+  animation: slideInRight 0.19s ease-out forwards;
+}
+.anim-slide-out-prev {
+  animation: slideOutRight 0.15s ease-out forwards;
+}
+.anim-slide-in-prev {
+  animation: slideInLeft 0.19s ease-out forwards;
+}
 
-.anim-slide-out-next { animation: slideOutLeft 0.15s ease-out forwards; }
-.anim-slide-in-next { animation: slideInRight 0.19s ease-out forwards; }
-.anim-slide-out-prev { animation: slideOutRight 0.15s ease-out forwards; }
-.anim-slide-in-prev { animation: slideInLeft 0.19s ease-out forwards; }
-
-.anim-eink-flash { animation: einkRefreshFlash 0.24s steps(2, end); }
-
-/* Gesture Fullscreen mode: hides chrome for pure gesture-driven reading */
 html.gesture-fullscreen #appHeader,
 html.gesture-fullscreen #mobileBottomNav,
 html.gesture-fullscreen #floatingReaderBar,
@@ -265,37 +244,401 @@ html.gesture-fullscreen #scrollViewport {
   padding-bottom: var(--sab);
 }
 
-@keyframes sheetSlideUp {
-  from { transform: translateY(100%); }
-  to { transform: translateY(0); }
+@keyframes drawerSlideLeft {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
 }
-.animate-sheet-up {
-  animation: sheetSlideUp 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+.animate-drawer-left {
+  animation: drawerSlideLeft 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-/* Annotations */
-html:not(.annot-on) .annot-only { display: none !important; }
-.textLayer, .markLayer { position: absolute; inset: 0; overflow: hidden; }
-.textLayer { line-height: 1; pointer-events: none; z-index: 2; user-select: none; -webkit-user-select: none; }
-.textLayer span, .textLayer br { position: absolute; white-space: pre; color: transparent; transform-origin: 0 0; }
-.annot-selecting .textLayer { pointer-events: auto; user-select: text; -webkit-user-select: text; cursor: text; }
-.textLayer ::selection { background: rgba(37, 99, 235, 0.35); }
-.markLayer { pointer-events: none; z-index: 1; }
-.markLayer div { position: absolute; }
-#annotBar { position: fixed; bottom: calc(9rem + var(--sab)); left: 50%; transform: translateX(-50%); z-index: 25; display: flex; gap: 2px; padding: 4px; max-width: 96vw; border-radius: 14px; background: var(--bg-surface); border: 1px solid var(--border-subtle); }
-html:has(#scrollViewport.hidden) #annotBar, html:has(#readerPanel.hidden) #annotBar { display: none; }
-#annotBar button, .annot-row button { min-height: 40px; padding: 0 10px; border-radius: 10px; font-size: 12px; }
-.annot-selecting #annotBar [data-a="select"] { background: var(--accent); color: var(--bg-surface); }
-#annotColor { width: 36px; height: 40px; background: none; }
-#annotPanel { position: fixed; inset: 0; z-index: 45; display: flex; flex-direction: column; gap: 8px; padding: calc(8px + var(--sat)) 8px calc(8px + var(--sab)); background: var(--bg-surface); }
-#annotPanel[hidden] { display: none; }
-.annot-row { display: flex; gap: 4px; overflow-x: auto; flex-shrink: 0; }
-#annotEditor, #annotPreview { flex: 1; min-height: 0; overflow: auto; padding: 10px; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--bg-elevated); color: var(--text-primary); }
-#annotPreview h2 { font-weight: 700; margin: 8px 0; }
-#annotPreview ul { list-style: disc; padding-left: 20px; }
-.boxLayer { position: absolute; inset: 0; z-index: 3; display: none; touch-action: none; cursor: crosshair; }
-.annot-boxing .boxLayer { display: block; }
-.boxLayer div { position: absolute; display: none; border: 2px dashed #2563eb; background: rgba(37, 99, 235, 0.12); }
-.annot-boxing #annotBar [data-a="box"] { background: var(--accent); color: var(--bg-surface); }
-#annotBar { overflow-x: auto; }
-#annotPreview img { max-width: 100%; }
+/* Annotations & WYSIWYG Notes */
+html:not(.annot-on) .annot-only {
+  display: none !important;
+}
+.textLayer, .markLayer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.textLayer {
+  line-height: 1;
+  pointer-events: none;
+  z-index: 2;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.textLayer span, .textLayer br {
+  position: absolute;
+  white-space: pre;
+  color: transparent;
+  transform-origin: 0 0;
+}
+.annot-selecting .textLayer {
+  pointer-events: auto;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+.textLayer ::selection {
+  background: rgba(37, 99, 235, 0.35);
+}
+.markLayer {
+  pointer-events: none;
+  z-index: 1;
+}
+.markLayer div {
+  position: absolute;
+}
+
+/* Compact Single-Row Floating Annotation Bar */
+#annotBar {
+  position: fixed;
+  bottom: calc(8.5rem + var(--sab));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 25;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 3px;
+  width: max-content;
+  max-width: calc(100vw - 0.75rem);
+  overflow-x: auto;
+  border-radius: 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 8px 20px -4px rgba(2, 6, 23, 0.16), 0 2px 6px -2px rgba(2, 6, 23, 0.08);
+}
+
+@media (min-width: 1024px) {
+  #annotBar {
+    bottom: calc(4.5rem + var(--sab));
+  }
+}
+
+html:has(#scrollViewport.hidden) #annotBar,
+html:has(#readerPanel.hidden) #annotBar,
+html:has(#scrollViewport.hidden) #annotColorPopover,
+html:has(#readerPanel.hidden) #annotColorPopover {
+  display: none !important;
+}
+
+#annotBar button {
+  width: 32px;
+  min-width: 32px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--text-primary);
+  background: transparent;
+  transition: background-color 0.14s ease, color 0.14s ease, transform 0.1s ease;
+}
+
+#annotBar button:active {
+  transform: scale(0.94);
+}
+
+.annot-sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 2px;
+  background: var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.annot-selecting #annotBar [data-a="select"],
+.annot-boxing #annotBar [data-a="box"],
+#annotBar #annotColorTrigger.is-open {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.annot-color-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  border: 2px solid var(--bg-surface);
+  box-shadow: 0 0 0 1.5px var(--text-primary);
+  display: block;
+}
+
+/* Floating Color & Hex Picker Popover */
+#annotColorPopover {
+  position: fixed;
+  bottom: calc(11.35rem + var(--sab));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 26;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 12px 28px -6px rgba(2, 6, 23, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 230px;
+  max-width: calc(100vw - 1rem);
+}
+
+@media (min-width: 1024px) {
+  #annotColorPopover {
+    bottom: calc(7.35rem + var(--sab));
+  }
+}
+
+#annotColorPopover[hidden] {
+  display: none;
+}
+
+.annot-hex-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#annotColorPopover .annot-wheel-btn {
+  display: none;
+}
+
+#annotHexInput {
+  width: 96px;
+  height: 34px;
+  padding: 0 8px;
+  border-radius: 9px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  outline: none;
+}
+
+#annotHexInput:focus {
+  border-color: var(--accent);
+}
+
+.annot-preset-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.annot-preset-row .swatch-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  background: var(--swatch);
+  border: 2px solid transparent;
+  flex-shrink: 0;
+  padding: 0;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.annot-preset-row .swatch-btn.is-selected {
+  border-color: var(--text-primary);
+  box-shadow: 0 0 0 1.5px var(--bg-surface);
+  transform: scale(1.12);
+}
+
+/* Box Capture Overlay */
+.boxLayer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: none;
+  touch-action: none;
+  cursor: crosshair;
+}
+.annot-boxing .boxLayer {
+  display: block;
+}
+.boxLayer div {
+  position: absolute;
+  display: none;
+  border: 2px dashed var(--accent);
+  background: rgba(37, 99, 235, 0.14);
+  border-radius: 4px;
+}
+
+/* Full-Height Mobile WYSIWYG Notes Sheet */
+#annotPanel {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  padding-top: var(--sat);
+  padding-bottom: var(--sab);
+  background: var(--bg-app);
+}
+#annotPanel[hidden] {
+  display: none;
+}
+
+.annot-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.annot-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  overflow-x: auto;
+  flex-shrink: 0;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.annot-row button {
+  min-height: 40px;
+  min-width: 40px;
+  padding: 0 10px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.annot-row button.is-active,
+.annot-row button:active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.annot-workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  gap: 10px;
+  overflow: hidden;
+}
+
+#annotEditor,
+#annotPreview {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 16px;
+  line-height: 1.65;
+  outline: none;
+  box-shadow: 0 2px 10px -4px rgba(2, 6, 23, 0.08);
+  -webkit-overflow-scrolling: touch;
+}
+
+#annotEditor:empty::before {
+  content: attr(data-placeholder);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+#annotEditor h1, #annotPreview h1 {
+  font-size: 1.35rem;
+  font-weight: 800;
+  margin: 0.75em 0 0.35em;
+  line-height: 1.25;
+}
+#annotEditor h2, #annotPreview h2 {
+  font-size: 1.15rem;
+  font-weight: 700;
+  margin: 0.7em 0 0.3em;
+  line-height: 1.3;
+}
+#annotEditor h3, #annotPreview h3 {
+  font-size: 1.02rem;
+  font-weight: 700;
+  margin: 0.6em 0 0.25em;
+}
+#annotEditor p, #annotPreview p {
+  margin: 0 0 0.65em;
+}
+#annotEditor ul, #annotPreview ul {
+  list-style: disc;
+  padding-left: 1.35rem;
+  margin: 0.4em 0 0.75em;
+}
+#annotEditor ol, #annotPreview ol {
+  list-style: decimal;
+  padding-left: 1.35rem;
+  margin: 0.4em 0 0.75em;
+}
+#annotEditor li, #annotPreview li {
+  margin: 0.2em 0;
+}
+#annotEditor blockquote, #annotPreview blockquote {
+  border-left: 3px solid var(--accent);
+  background: var(--accent-soft);
+  padding: 8px 12px;
+  margin: 0.6em 0;
+  border-radius: 0 10px 10px 0;
+  color: var(--text-primary);
+}
+#annotEditor mark, #annotPreview mark {
+  background: rgba(250, 204, 21, 0.42);
+  color: inherit;
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+#annotEditor code, #annotPreview code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.88em;
+  background: var(--bg-elevated);
+  padding: 2px 5px;
+  border-radius: 6px;
+}
+#annotEditor img, #annotPreview img {
+  max-width: 100%;
+  border-radius: 10px;
+  margin: 8px 0;
+  border: 1px solid var(--border-subtle);
+}
+#svBox {
+  position: relative; height: 130px; border-radius: 8px; touch-action: none; cursor: crosshair;
+  background-image: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent);
+}
+#svDot {
+  position: absolute; width: 14px; height: 14px; margin: -7px; border-radius: 50%;
+  border: 2px solid #fff; box-shadow: 0 0 2px #000; pointer-events: none;
+}
+#hueBar {
+  -webkit-appearance: none; appearance: none; width: 100%; height: 14px; border-radius: 7px;
+  background: linear-gradient(to right, red, yellow, lime, cyan, blue, magenta, red);
+}
+#hueBar::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%;
+  background: #fff; border: 1px solid #555;
+}
