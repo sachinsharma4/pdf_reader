@@ -56,6 +56,8 @@ function wireEvents() {
   els.headerJumpBtn.onclick = openJumpDialog;
   els.headerBookmarkBtn.onclick = handleBookmarkButton;
   els.headerMenuBtn.onclick = () => {
+    state.activeTab = 'display';
+    syncTabVisuals();
     openDisplaySheet();
   };
   els.headerDisplayBtn?.addEventListener('click', (e) => {
