@@ -1,7 +1,7 @@
 'use strict';
 
 // =====================================================================
-// PWA MANIFEST, SVG ICONS, SERVICE WORKER, INSTALL & FILE LAUNCHER
+// PWA MANIFEST, SVG ICONS, SERVICE WORKER, INSTALL, SHARE & FILE LAUNCHER
 // =====================================================================
 function isRunningStandalone() {
   return (
@@ -126,6 +126,108 @@ function openInstallGuideSheet() {
   });
 }
 
+// ---------------------------------------------------------------------
+// WEB SHARE TARGET (INCOMING)
+// ---------------------------------------------------------------------
+function extractSharedHttpUrl(rawUrl, rawText) {
+  const candidates = [rawUrl, ...(String(rawText || '').match(/https?:\/\/[^\s]+/gi) || [])];
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    try {
+      const parsed = new URL(candidate.trim());
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        return parsed.href;
+      }
+    } catch (_) {}
+  }
+  return '';
+}
+
+async function consumeSharedTargetContent() {
+  if (!('serviceWorker' in navigator)) return;
+
+  const params = new URLSearchParams(window.location.search);
+  const hasShareFlag = params.has('share-target');
+  if (hasShareFlag) {
+    const cleanUrl = `${window.location.pathname}${window.location.hash || ''}`;
+    window.history.replaceState({}, '', cleanUrl || './');
+  }
+
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sw = reg.active || navigator.serviceWorker.controller;
+    if (!sw) return;
+
+    const { payload } = await new Promise((resolve) => {
+      const channel = new MessageChannel();
+      const timeout = setTimeout(() => resolve({ payload: null }), 4000);
+      channel.port1.onmessage = (e) => {
+        clearTimeout(timeout);
+        resolve(e.data || { payload: null });
+      };
+      sw.postMessage({ type: 'CONSUME_SHARED_CONTENT' }, [channel.port2]);
+    });
+
+    if (!payload) return;
+
+    // 1. Incoming PDF files shared from OS Share Sheet
+    if (Array.isArray(payload.files) && payload.files.length > 0) {
+      if (typeof handleImportedFiles === 'function') {
+        await handleImportedFiles(payload.files);
+      }
+      return;
+    }
+
+    // 2. Incoming URL (or URL embedded in shared text, common on Android)
+    const sharedUrl = extractSharedHttpUrl(payload.url, payload.text);
+    if (sharedUrl) {
+      if (typeof openRemotePdfDialog === 'function') {
+        openRemotePdfDialog(sharedUrl);
+      } else if (els.remoteUrlInput) {
+        els.remoteUrlInput.value = sharedUrl;
+        showToast('Shared PDF link ready to load');
+      }
+    }
+  } catch (_) {}
+}
+
+// ---------------------------------------------------------------------
+// WEB SHARE API (OUTGOING)
+// ---------------------------------------------------------------------
+async function shareWithWebShareApi({ title, text, url, file } = {}) {
+  if (!navigator.share) {
+    if (url && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(url);
+      showToast('Link copied to clipboard');
+      return true;
+    }
+    showToast('Sharing is not supported on this browser');
+    return false;
+  }
+
+  try {
+    const shareData = {};
+    if (title) shareData.title = title;
+    if (text) shareData.text = text;
+    if (url) shareData.url = url;
+
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      shareData.files = [file];
+    }
+
+    await navigator.share(shareData);
+    return true;
+  } catch (err) {
+    if (err && err.name !== 'AbortError') {
+      showToast('Could not complete share');
+    }
+    return false;
+  }
+}
+
+// ---------------------------------------------------------------------
+// SERVICE WORKER & LAUNCH QUEUE INITIALIZATION
+// ---------------------------------------------------------------------
 async function setupPwaManifestAndServiceWorker() {
   try {
     if (!('serviceWorker' in navigator) || !window.isSecureContext) throw new Error('unsupported');
@@ -152,6 +254,11 @@ async function setupPwaManifestAndServiceWorker() {
         }
       });
     } catch (_) {}
+  }
+
+  // Consume any incoming Web Share Target payload cached by sw.js
+  if (state.swActive) {
+    await consumeSharedTargetContent();
   }
 
   updatePwaStatusUI();
