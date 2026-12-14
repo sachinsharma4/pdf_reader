@@ -1,13 +1,13 @@
 // Bump the version whenever you change any file
-const CACHE = 'foliovault-v5';
+const CACHE = 'foliovault-v6';
 const SHARE_CACHE = 'foliovault-share-v1';
 const LOCAL = [
   "./",
   "index.html",
   "css/styles.css",
-  "manifest.webmanifest",
-  "icons/icon-192.png",
-  "icons/icon-512.png",
+  "manifest.json",
+  "icons/launchericon-192x192.png",
+  "icons/launchericon-512x512.png",
   "js/config.js",
   "js/utils.js",
   "js/pwa.js",
@@ -97,7 +97,9 @@ async function handleShareTarget(request) {
     })
   );
 
-  return Response.redirect('./?share-target=1', 303);
+  // Explicitly resolve against self.location so Baseurl/repo_name/ is preserved
+  const redirectUrl = new URL('./?share-target=1', self.location).href;
+  return Response.redirect(redirectUrl, 303);
 }
 
 self.addEventListener('message', (event) => {
