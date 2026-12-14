@@ -129,7 +129,7 @@ function openInstallGuideSheet() {
 async function setupPwaManifestAndServiceWorker() {
   try {
     if (!('serviceWorker' in navigator) || !window.isSecureContext) throw new Error('unsupported');
-    await navigator.serviceWorker.register('./sw.js');
+    await navigator.serviceWorker.register('/sw.js');
     state.swActive = true;
   } catch (_) {
     state.swSandboxFallback = true;
