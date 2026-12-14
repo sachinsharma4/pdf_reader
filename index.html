@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en" data-theme="paper">
 <head>
@@ -17,17 +16,14 @@
   <link rel="apple-touch-icon" id="pwaAppleIconLink" href="icons/icon-192.png" />
   <link rel="icon" id="pwaFaviconLink" type="image/png" href="icons/icon-192.png" />
 
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
-
-  <!-- Lucide Icons -->
-  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
-
-  <!-- PDF.js v3.11.174 -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-
+  <!-- Styles -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" />
   <link rel="stylesheet" href="css/styles.css" />
+
+  <!-- Libraries -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.2.4/purify.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js"></script>
@@ -42,8 +38,12 @@
   <!-- ===================================================================== -->
   <header id="appHeader" class="safe-top shrink-0 z-30 w-full max-w-full overflow-hidden" style="background-color: var(--bg-surface); border-bottom: 1px solid var(--border-subtle);">
     <div class="h-14 px-2 sm:px-3 lg:px-5 flex items-center justify-between gap-1 sm:gap-2 w-full min-w-0">
-      <!-- Left: Back button, Brand block, or Active Book Title -->
-      <div class="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 overflow-hidden">
+      <!-- Left: Drawer button, Back button, Brand block, or Active Book Title -->
+      <div class="flex items-center gap-1 sm:gap-2 min-w-0 flex-1 overflow-hidden">
+        <button id="headerMenuBtn" type="button" aria-label="Open menu drawer" title="Open menu" class="touch-target shrink-0 flex items-center justify-center rounded-xl transition -ml-1" style="color: var(--text-primary);">
+          <i data-lucide="menu" class="lucide-icon"></i>
+        </button>
+
         <button id="headerBackBtn" type="button" aria-label="Back to Library" class="lg:hidden hidden touch-target shrink-0 items-center justify-center rounded-xl transition -ml-1" style="color: var(--text-primary);">
           <i data-lucide="chevron-left" class="lucide-icon"></i>
         </button>
@@ -53,8 +53,8 @@
             <i data-lucide="book-open" class="lucide-icon-sm"></i>
           </div>
           <div class="leading-tight min-w-0 overflow-hidden">
-            <span class="font-bold text-sm sm:text-base tracking-tight block truncate">FolioVault Reader</span>
-            <span id="headerThemeSub" class="hidden sm:block text-[11px] font-medium truncate" style="color: var(--text-muted);">Paper • Device Vault</span>
+            <span class="font-bold text-sm sm:text-base tracking-tight block truncate">FolioVault</span>
+            <span id="headerThemeSub" class="hidden sm:block text-[11px] font-medium truncate" style="color: var(--text-muted);">Paper • Vault</span>
           </div>
         </div>
 
@@ -64,7 +64,7 @@
         </div>
       </div>
 
-      <!-- Right: Install, Quick Reader Page Nav (Prev / Jump / Next), Bookmark, Display, Source Pill -->
+      <!-- Right: Quick Reader Page Nav, Notes, Bookmark, Display, Source Pill -->
       <div class="flex items-center gap-0.5 sm:gap-1 shrink-0 min-w-0">
         <button id="headerInstallBtn" type="button" title="Install FolioVault App" class="hidden touch-target shrink-0 px-2 sm:px-2.5 rounded-xl text-xs font-semibold text-white items-center gap-1 transition" style="background-color: var(--accent);">
           <i data-lucide="download" class="lucide-icon-sm shrink-0"></i>
@@ -75,7 +75,7 @@
           <button id="headerPrevBtn" type="button" aria-label="Previous Page" class="touch-target shrink-0 flex items-center justify-center rounded-xl disabled:opacity-30 transition">
             <i data-lucide="chevron-left" class="lucide-icon-sm"></i>
           </button>
-          <button id="headerJumpBtn" type="button" title="Jump to page" class="min-h-[38px] shrink-0 px-1.5 sm:px-2.5 rounded-xl text-[11px] sm:text-xs font-semibold whitespace-nowrap transition" style="background-color: var(--bg-elevated);">
+          <button id="headerJumpBtn" type="button" title="Jump to page" class="min-h-[44px] shrink-0 px-1.5 sm:px-2.5 rounded-xl text-[11px] sm:text-xs font-semibold whitespace-nowrap transition" style="background-color: var(--bg-elevated);">
             <span id="headerPageLabel">1 / 1</span>
           </button>
           <button id="headerNextBtn" type="button" aria-label="Next Page" class="touch-target shrink-0 flex items-center justify-center rounded-xl disabled:opacity-30 transition">
@@ -83,15 +83,19 @@
           </button>
         </div>
 
+        <button id="headerNotesBtn" type="button" aria-label="Open Notes" title="Notes" class="annot-only hidden lg:inline-flex touch-target shrink-0 items-center justify-center rounded-xl transition">
+          <i data-lucide="notebook-pen" class="lucide-icon-sm"></i>
+        </button>
+
         <button id="headerBookmarkBtn" type="button" aria-label="Toggle Bookmark" title="Bookmark current page" class="hidden touch-target shrink-0 items-center justify-center rounded-xl transition">
           <i id="headerBookmarkIcon" data-lucide="bookmark" class="lucide-icon-sm"></i>
         </button>
 
-        <button id="headerDisplayBtn" type="button" aria-label="Display & Flip Settings" title="Display & Flip" class="touch-target shrink-0 flex items-center justify-center rounded-xl transition">
+        <button id="headerDisplayBtn" type="button" aria-label="Toggle Theme" title="Toggle Theme" class="touch-target shrink-0 flex items-center justify-center rounded-xl transition">
           <i data-lucide="sun-medium" class="lucide-icon-sm"></i>
         </button>
 
-        <button id="headerSourceBtn" type="button" class="touch-target shrink-0 px-2 sm:px-2.5 rounded-xl text-xs font-semibold flex items-center gap-1 sm:gap-1.5 max-w-[82px] sm:max-w-[136px] overflow-hidden transition" style="background-color: var(--bg-elevated); border: 1px solid var(--border-subtle);">
+        <button id="headerSourceBtn" type="button" class="touch-target shrink-0 px-2 sm:px-2.5 rounded-xl text-xs font-semibold flex items-center gap-1 sm:gap-1.5 max-w-[76px] sm:max-w-[136px] overflow-hidden transition" style="background-color: var(--bg-elevated); border: 1px solid var(--border-subtle);">
           <i id="sourceModeIcon" data-lucide="hard-drive" class="lucide-icon-sm shrink-0"></i>
           <span id="sourcePillLabel" class="truncate">Vault</span>
         </button>
@@ -106,21 +110,20 @@
 
     <!-- LIBRARY PANEL -->
     <aside id="libraryPanel" class="w-full lg:w-96 shrink-0 flex flex-col min-h-0" style="background-color: var(--bg-surface); border-right: 1px solid var(--border-subtle);">
-      <div class="p-3.5 space-y-2.5 shrink-0" style="border-bottom: 1px solid var(--border-subtle);">
-        <!-- Subtle PWA / Offline Status & Install Row -->
+      <div class="p-3 sm:p-3.5 space-y-2.5 shrink-0" style="border-bottom: 1px solid var(--border-subtle);">
         <div class="flex items-center justify-between gap-2">
           <div id="pwaStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold" style="background-color: var(--bg-elevated); color: var(--text-muted); border: 1px solid var(--border-subtle);">
             <span id="pwaStatusDot" class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
-            <span id="pwaStatusText">Checking PWA…</span>
+            <span id="pwaStatusText">Offline Ready</span>
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
-            <button id="libraryInstallBtn" type="button" class="hidden min-h-[30px] px-2.5 rounded-full text-[11px] font-semibold text-white items-center gap-1 transition" style="background-color: var(--accent);">
+            <button id="libraryInstallBtn" type="button" class="hidden min-h-[36px] px-2.5 rounded-full text-[11px] font-semibold text-white items-center gap-1 transition" style="background-color: var(--accent);">
               <i data-lucide="download" class="lucide-icon-sm"></i>
-              <span>Install App</span>
+              <span>Install</span>
             </button>
-            <button id="installGuideBtn" type="button" class="min-h-[30px] px-2.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 transition" style="background-color: var(--bg-elevated); color: var(--text-primary); border: 1px solid var(--border-subtle);">
+            <button id="installGuideBtn" type="button" class="min-h-[36px] px-2.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 transition" style="background-color: var(--bg-elevated); color: var(--text-primary); border: 1px solid var(--border-subtle);">
               <i data-lucide="smartphone" class="lucide-icon-sm"></i>
-              <span>Install Guide</span>
+              <span>Guide</span>
             </button>
           </div>
         </div>
@@ -149,12 +152,12 @@
 
         <div class="relative flex items-center">
           <i data-lucide="search" class="lucide-icon-sm absolute left-3 pointer-events-none" style="color: var(--text-muted);"></i>
-          <input id="librarySearchInput" type="search" placeholder="Search books by title..." class="w-full h-11 pl-9 pr-3.5 text-sm rounded-xl focus:outline-none select-text" style="background-color: var(--bg-elevated); color: var(--text-primary); border: 1px solid var(--border-subtle);" />
+          <input id="librarySearchInput" type="search" enterkeyhint="search" placeholder="Search books..." class="w-full h-11 pl-9 pr-3.5 text-sm rounded-xl focus:outline-none select-text" style="background-color: var(--bg-elevated); color: var(--text-primary); border: 1px solid var(--border-subtle);" />
         </div>
       </div>
 
       <!-- Continue Reading Banner -->
-      <div id="continueReadingCardWrap" class="hidden px-3.5 pt-3 shrink-0">
+      <div id="continueReadingCardWrap" class="hidden px-3 sm:px-3.5 pt-3 shrink-0">
         <button id="continueReadingBtn" type="button" class="w-full p-3.5 rounded-2xl flex flex-col gap-2 text-left active:scale-[0.99] transition" style="background-color: var(--accent-soft); border: 1px solid var(--border-subtle);">
           <div class="flex items-center justify-between gap-2">
             <div class="min-w-0">
@@ -177,7 +180,7 @@
       </div>
 
       <!-- Shelf Book List -->
-      <div id="bookListEl" class="flex-1 overflow-y-auto p-3.5 space-y-2.5 pb-24 lg:pb-6"></div>
+      <div id="bookListEl" class="flex-1 overflow-y-auto p-3 sm:p-3.5 space-y-2.5 pb-24 lg:pb-6"></div>
     </aside>
 
     <!-- READER PANEL -->
@@ -190,7 +193,7 @@
         </div>
         <h2 class="text-lg font-bold">Ready to Read</h2>
         <p class="text-sm mt-1.5 leading-relaxed" style="color: var(--text-muted);">
-          Open a PDF from your Device Vault, generate a sample textbook PDF, connect a local OS folder, or load a remote PDF URL or folder.
+          Open a PDF from your vault, try the sample textbook, or load a URL.
         </p>
         <div class="mt-5 flex flex-wrap items-center justify-center gap-2">
           <button id="emptyAddBtn" type="button" class="min-h-[44px] px-4 rounded-xl text-white text-sm font-semibold inline-flex items-center gap-1.5 transition" style="background-color: var(--accent);">
@@ -199,7 +202,7 @@
           </button>
           <button id="emptySampleBtn" type="button" class="min-h-[44px] px-4 rounded-xl text-sm font-semibold inline-flex items-center gap-1.5 transition" style="background-color: var(--accent-soft); color: var(--accent); border: 1px solid var(--border-subtle);">
             <i data-lucide="sparkles" class="lucide-icon-sm"></i>
-            <span>Create Sample PDF</span>
+            <span>Sample PDF</span>
           </button>
           <button id="emptyUrlBtn" type="button" class="min-h-[44px] px-4 rounded-xl text-sm font-semibold inline-flex items-center gap-1.5 transition" style="background-color: var(--bg-surface); border: 1px solid var(--border-subtle);">
             <i data-lucide="link-2" class="lucide-icon-sm"></i>
@@ -218,49 +221,49 @@
       </div>
 
       <!-- Status / Rendering Badge -->
-      <div id="statusBadge" class="hidden fixed lg:absolute top-16 lg:top-3 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full text-xs font-semibold shadow-sm pointer-events-none inline-flex items-center gap-1.5" style="background-color: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-subtle);">
+      <div id="statusBadge" class="hidden fixed lg:absolute top-24 sm:top-16 lg:top-3 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full text-xs font-semibold shadow-sm pointer-events-none inline-flex items-center gap-1.5" style="background-color: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-subtle);">
         <i data-lucide="loader-2" class="lucide-icon-sm animate-spin"></i>
         <span id="statusBadgeText">Rendering…</span>
       </div>
 
       <!-- Gesture Fullscreen Floating Peek HUD -->
-      <div id="gesturePeekHud" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-40 px-4 py-2.5 rounded-2xl shadow-xl flex items-center gap-3 max-w-[92vw] transition-opacity duration-200" style="background-color: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-subtle);">
+      <div id="gesturePeekHud" class="hidden fixed bottom-[calc(1.5rem+var(--sab))] left-1/2 -translate-x-1/2 z-40 px-4 py-2.5 rounded-2xl shadow-xl flex items-center gap-3 max-w-[92vw] transition-opacity duration-200" style="background-color: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-subtle);">
         <i data-lucide="maximize-2" class="lucide-icon shrink-0" style="color: var(--accent);"></i>
         <div class="text-[11px] leading-snug">
           <span class="font-bold block">Gesture Fullscreen</span>
           <span style="color: var(--text-muted);">3-finger tap or 2-finger swipe down to exit</span>
         </div>
-        <button id="exitGestureFullscreenBtn" type="button" class="min-h-[36px] px-3 rounded-xl text-xs font-semibold text-white inline-flex items-center gap-1 shrink-0" style="background-color: var(--accent);">
+        <button id="exitGestureFullscreenBtn" type="button" class="min-h-[40px] px-3 rounded-xl text-xs font-semibold text-white inline-flex items-center gap-1 shrink-0" style="background-color: var(--accent);">
           <i data-lucide="minimize-2" class="lucide-icon-sm"></i>
           <span>Exit</span>
         </button>
       </div>
 
       <!-- Live Pinch Zoom Pill -->
-      <div id="pinchBadge" class="hidden fixed lg:absolute top-24 lg:top-12 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1 rounded-full text-xs font-bold text-white shadow-md pointer-events-none inline-flex items-center gap-1" style="background-color: var(--accent);">
+      <div id="pinchBadge" class="hidden fixed lg:absolute top-32 sm:top-24 lg:top-12 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1 rounded-full text-xs font-bold text-white shadow-md pointer-events-none inline-flex items-center gap-1" style="background-color: var(--accent);">
         <i data-lucide="zoom-in" class="lucide-icon-sm"></i>
         <span id="pinchBadgeText">100%</span>
       </div>
 
-      <!-- Compact Zoom & Edge Helper Bar (Visible when zoom > 1.0x or overflowing) -->
-      <div id="zoomEdgeBar" class="hidden fixed lg:absolute top-16 lg:top-3 right-2 sm:right-3 z-20 flex items-center gap-1 rounded-full px-1.5 py-1 text-[11px] font-semibold shadow-sm max-w-[calc(100vw-1rem)]" style="background-color: var(--bg-surface); border: 1px solid var(--border-subtle);">
+      <!-- Compact Zoom & Edge Helper Bar -->
+      <div id="zoomEdgeBar" class="hidden fixed lg:absolute top-16 lg:top-3 right-2 sm:right-3 z-20 flex items-center gap-1 rounded-full px-1.5 py-1 text-[11px] font-semibold shadow-sm max-w-[calc(100vw-1rem)] overflow-x-auto" style="background-color: var(--bg-surface); border: 1px solid var(--border-subtle);">
         <span id="zoomPercentLabel" class="px-1.5 font-bold shrink-0" style="color: var(--text-muted);">100%</span>
-        <button id="edgeLeftBtn" type="button" title="Scroll to left edge (scrollLeft = 0)" class="min-h-[30px] px-2 rounded-full inline-flex items-center gap-1 shrink-0 transition" style="background-color: var(--bg-elevated);">
+        <button id="edgeLeftBtn" type="button" title="Scroll to left edge" class="min-h-[34px] px-2 rounded-full inline-flex items-center gap-1 shrink-0 transition" style="background-color: var(--bg-elevated);">
           <i data-lucide="arrow-left-to-line" class="lucide-icon-sm"></i>
           <span>Left</span>
         </button>
-        <button id="edgeCenterBtn" type="button" title="Center viewport" class="min-h-[30px] px-2 rounded-full inline-flex items-center gap-1 shrink-0 transition" style="background-color: var(--bg-elevated);">
+        <button id="edgeCenterBtn" type="button" title="Center viewport" class="min-h-[34px] px-2 rounded-full inline-flex items-center gap-1 shrink-0 transition" style="background-color: var(--bg-elevated);">
           <i data-lucide="align-center" class="lucide-icon-sm"></i>
           <span>Center</span>
         </button>
-        <button id="edgeFitBtn" type="button" title="Reset to Fit Width (100%)" class="min-h-[30px] px-2 rounded-full inline-flex items-center gap-1 shrink-0 transition" style="background-color: var(--accent-soft); color: var(--accent);">
+        <button id="edgeFitBtn" type="button" title="Reset to Fit Width" class="min-h-[34px] px-2 rounded-full inline-flex items-center gap-1 shrink-0 transition" style="background-color: var(--accent-soft); color: var(--accent);">
           <i data-lucide="maximize" class="lucide-icon-sm"></i>
           <span>Fit</span>
         </button>
       </div>
 
       <!-- Floating Bottom Reader Bar -->
-      <div id="floatingReaderBar" class="hidden fixed lg:absolute bottom-20 lg:bottom-5 left-1/2 -translate-x-1/2 z-20 w-auto max-w-[calc(100vw-0.5rem)] lg:max-w-[calc(100%-1.5rem)] min-w-0">
+      <div id="floatingReaderBar" class="hidden fixed lg:absolute bottom-[calc(4.75rem+var(--sab))] lg:bottom-5 left-1/2 -translate-x-1/2 z-20 w-auto max-w-[calc(100vw-0.5rem)] lg:max-w-[calc(100%-1.5rem)] min-w-0">
         <div class="px-1 sm:px-2 py-1.5 rounded-2xl shadow-xl flex items-center justify-center gap-0.5 sm:gap-1 w-full max-w-full min-w-0 overflow-x-auto" style="background-color: var(--bg-surface); border: 1px solid var(--border-subtle);">
           <button id="prevPageBtn" type="button" aria-label="Previous Page" class="touch-target shrink-0 flex items-center justify-center rounded-xl disabled:opacity-30 transition">
             <i data-lucide="chevron-left" class="lucide-icon"></i>
@@ -296,11 +299,45 @@
           </button>
         </div>
       </div>
+
+      <!-- =================================================================== -->
+      <!-- ANNOTATION TOOLBAR (Cohesive Icons + Grid Color Picker)              -->
+      <!-- =================================================================== -->
+      <div id="annotBar" class="annot-only" role="toolbar" aria-label="Annotation tools">
+  <button type="button" data-a="select" aria-label="Select text" title="Select text"><i data-lucide="text-select" class="lucide-icon-sm"></i></button>
+  <button type="button" data-a="box" aria-label="Capture box area" title="Capture box area"><i data-lucide="scan" class="lucide-icon-sm"></i></button>
+  <span class="annot-sep"></span>
+  <button type="button" data-a="highlight" aria-label="Highlight" title="Highlight"><i data-lucide="highlighter" class="lucide-icon-sm"></i></button>
+  <button type="button" data-a="underline" aria-label="Underline" title="Underline"><i data-lucide="underline" class="lucide-icon-sm"></i></button>
+  <button type="button" data-a="strike" aria-label="Strikethrough" title="Strikethrough"><i data-lucide="strikethrough" class="lucide-icon-sm"></i></button>
+  <button type="button" id="annotColorTrigger" data-a="palette" aria-label="Annotation color" title="Color"><span id="annotColorDot" class="annot-color-dot" style="background:#ffd400"></span></button>
+  <span class="annot-sep"></span>
+  <button type="button" data-a="copy" aria-label="Copy" title="Copy"><i data-lucide="copy" class="lucide-icon-sm"></i></button>
+  <button type="button" data-a="undo" aria-label="Undo" title="Undo"><i data-lucide="undo-2" class="lucide-icon-sm"></i></button>
+  <button type="button" data-a="redo" aria-label="Redo" title="Redo"><i data-lucide="redo-2" class="lucide-icon-sm"></i></button>
+</div>
+
+<div id="annotColorPopover" class="annot-only" hidden>
+  <div class="annot-preset-row">
+    <button type="button" class="swatch-btn is-selected" data-color="#ffd400" style="--swatch:#ffd400" aria-label="Yellow"></button>
+    <button type="button" class="swatch-btn" data-color="#ff6b6b" style="--swatch:#ff6b6b" aria-label="Coral"></button>
+    <button type="button" class="swatch-btn" data-color="#38bdf8" style="--swatch:#38bdf8" aria-label="Blue"></button>
+    <button type="button" class="swatch-btn" data-color="#4ade80" style="--swatch:#4ade80" aria-label="Green"></button>
+    <button type="button" class="swatch-btn" data-color="#c084fc" style="--swatch:#c084fc" aria-label="Lavender"></button>
+  </div>
+  <div class="annot-hex-row">
+    <label class="annot-wheel-btn" title="Custom color">
+      <i data-lucide="palette" class="lucide-icon-sm"></i>
+      <input type="color" id="annotColor" value="#ffd400" aria-label="Custom color" />
+    </label>
+    <input type="text" id="annotHexInput" maxlength="7" value="#FFD400" aria-label="Hex color" />
+  </div>
+</div>
     </main>
   </div>
 
   <!-- ===================================================================== -->
-  <!-- MOBILE 4-TAB BOTTOM NAVIGATION                                        -->
+  <!-- MOBILE BOTTOM NAVIGATION                                              -->
   <!-- ===================================================================== -->
   <nav id="mobileBottomNav" class="lg:hidden safe-bottom shrink-0 z-30 w-full max-w-full" style="background-color: var(--bg-surface); border-top: 1px solid var(--border-subtle);">
     <div class="h-16 grid grid-cols-4 px-1">
@@ -327,23 +364,20 @@
   </nav>
 
   <!-- ===================================================================== -->
-  <!-- BOTTOM SHEET                                                          -->
+  <!-- LEFT DRAWER                                                           -->
   <!-- ===================================================================== -->
-  <div id="sheetOverlay" class="hidden fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[1px] flex items-end lg:items-center justify-center">
-    <div id="sheetCard" class="w-full lg:max-w-md rounded-t-3xl lg:rounded-2xl shadow-2xl safe-bottom animate-sheet-up overflow-hidden" style="background-color: var(--bg-surface); border: 1px solid var(--border-subtle);">
-      <div class="lg:hidden pt-3 pb-1 flex justify-center">
-        <div class="w-10 h-1.5 rounded-full bg-slate-400/40"></div>
-      </div>
-      <div class="px-5 py-3 flex items-center justify-between gap-2" style="border-bottom: 1px solid var(--border-subtle);">
+  <div id="sheetOverlay" class="hidden fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[1px] flex items-stretch justify-start">
+    <div id="sheetCard" class="w-[82vw] max-w-xs sm:max-w-sm h-full rounded-r-2xl shadow-2xl safe-top safe-bottom animate-drawer-left flex flex-col overflow-hidden" style="background-color: var(--bg-surface); border-right: 1px solid var(--border-subtle);">
+      <div class="px-4 py-3 flex items-center justify-between gap-2 shrink-0" style="border-bottom: 1px solid var(--border-subtle);">
         <div class="min-w-0">
           <h3 id="sheetTitle" class="text-sm font-bold truncate">Options</h3>
-          <p id="sheetSubtitle" class="text-xs truncate" style="color: var(--text-muted);"></p>
+          <p id="sheetSubtitle" class="text-[11px] truncate" style="color: var(--text-muted);"></p>
         </div>
-        <button id="sheetCloseBtn" type="button" aria-label="Close" class="touch-target flex items-center justify-center rounded-xl shrink-0" style="color: var(--text-muted);">
+        <button id="sheetCloseBtn" type="button" aria-label="Close drawer" class="touch-target flex items-center justify-center rounded-xl shrink-0" style="color: var(--text-muted);">
           <i data-lucide="x" class="lucide-icon"></i>
         </button>
       </div>
-      <div id="sheetBody" class="p-4 max-h-[70dvh] overflow-y-auto space-y-2.5"></div>
+      <div id="sheetBody" class="flex-1 p-3.5 overflow-y-auto space-y-2"></div>
     </div>
   </div>
 
@@ -372,7 +406,7 @@
   </div>
 
   <!-- Toast Host -->
-  <div id="toastHost" class="fixed top-16 lg:top-auto lg:bottom-6 left-1/2 -translate-x-1/2 lg:left-auto lg:right-6 lg:translate-x-0 z-50 flex flex-col gap-2 pointer-events-none w-[88vw] max-w-xs"></div>
+  <div id="toastHost" class="fixed top-[calc(4rem+var(--sat))] lg:top-auto lg:bottom-6 left-1/2 -translate-x-1/2 lg:left-auto lg:right-6 lg:translate-x-0 z-50 flex flex-col gap-2 pointer-events-none w-[90vw] max-w-xs"></div>
 
   <script src="js/config.js"></script>
   <script src="js/utils.js"></script>
