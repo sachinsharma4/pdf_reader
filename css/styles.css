@@ -1,0 +1,274 @@
+:root {
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+
+  --bg-app: #F1F5F9;
+  --bg-surface: #FFFFFF;
+  --bg-elevated: #F8FAFC;
+  --text-primary: #0F172A;
+  --text-muted: #64748B;
+  --border-subtle: #E2E8F0;
+  --accent: #2563EB;
+  --accent-soft: #EFF6FF;
+  --canvas-filter: none;
+  --canvas-bg: #FFFFFF;
+}
+
+html[data-theme="sepia"] {
+  --bg-app: #F4EFE6;
+  --bg-surface: #FAF6EE;
+  --bg-elevated: #EAE2D3;
+  --text-primary: #2C241B;
+  --text-muted: #6E5F4F;
+  --border-subtle: #DFD5C3;
+  --accent: #9A5B13;
+  --accent-soft: #F7EBDC;
+  --canvas-filter: sepia(0.22) contrast(0.97) brightness(0.98);
+  --canvas-bg: #FCF9F2;
+}
+
+html[data-theme="night"] {
+  --bg-app: #0B0F17;
+  --bg-surface: #111827;
+  --bg-elevated: #1E293B;
+  --text-primary: #F1F5F9;
+  --text-muted: #94A3B8;
+  --border-subtle: #1F2937;
+  --accent: #60A5FA;
+  --accent-soft: rgba(96, 165, 250, 0.14);
+  --canvas-filter: invert(0.88) hue-rotate(180deg) contrast(0.94);
+  --canvas-bg: #FFFFFF;
+}
+
+html[data-theme="eink"] {
+  --bg-app: #EAE5DA;
+  --bg-surface: #F4F1EA;
+  --bg-elevated: #E3DDD0;
+  --text-primary: #111111;
+  --text-muted: #4A463F;
+  --border-subtle: #C9C2B3;
+  --accent: #111111;
+  --accent-soft: #E5DFD2;
+  --canvas-filter: grayscale(100%) contrast(1.18) brightness(0.98);
+  --canvas-bg: #F4F1EA;
+}
+
+html[data-theme="bw"] {
+  --bg-app: #E5E5E5;
+  --bg-surface: #FFFFFF;
+  --bg-elevated: #F2F2F2;
+  --text-primary: #000000;
+  --text-muted: #525252;
+  --border-subtle: #BDBDBD;
+  --accent: #000000;
+  --accent-soft: #EAEAEA;
+  --canvas-filter: grayscale(100%) contrast(1.24);
+  --canvas-bg: #FFFFFF;
+}
+
+html, body {
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  background-color: var(--bg-app);
+  color: var(--text-primary);
+}
+
+.safe-top {
+  padding-top: var(--sat);
+}
+
+.safe-bottom {
+  padding-bottom: var(--sab);
+}
+
+.touch-target {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.lucide-icon {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2;
+  flex-shrink: 0;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.lucide-icon-sm {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2;
+  flex-shrink: 0;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.lucide-icon-lg {
+  width: 28px;
+  height: 28px;
+  stroke-width: 1.85;
+  flex-shrink: 0;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.45);
+  border-radius: 9999px;
+}
+
+.page-sheet-shadow {
+  box-shadow: 0 12px 30px -8px rgba(2, 6, 23, 0.18), 0 4px 12px -2px rgba(2, 6, 23, 0.08);
+}
+
+html[data-theme="eink"] .page-sheet-shadow,
+html[data-theme="bw"] .page-sheet-shadow {
+  box-shadow: 0 2px 0 1px var(--border-subtle);
+}
+
+/* Pure block-flow 2D scroll viewport (never flex-centered so left edge never clips on zoom) */
+#scrollViewport {
+  display: block;
+  text-align: center;
+  overflow: auto;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: none;
+  perspective: 1400px;
+}
+
+/* Exact layout box inside scrollViewport; margin-left stays >= 0 for left-safe scrolling */
+#pageSpacer {
+  position: relative;
+  display: inline-block;
+  text-align: left;
+  box-sizing: border-box;
+  margin: 0;
+}
+
+/* Live transform anchor for pinch-to-zoom and 3D/slide page transitions */
+#canvasFrame {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  transform-origin: 0 0;
+  transform-style: preserve-3d;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+}
+
+#pdfCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background-color: var(--canvas-bg);
+  filter: var(--canvas-filter);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+@keyframes flipOutForward {
+  0% { transform: rotateY(0deg) scale(1); opacity: 1; }
+  100% { transform: rotateY(-76deg) scale(0.97); opacity: 0.15; }
+}
+
+@keyframes flipInForward {
+  0% { transform: rotateY(42deg) scale(0.98); opacity: 0.25; }
+  100% { transform: rotateY(0deg) scale(1); opacity: 1; }
+}
+
+@keyframes flipOutBackward {
+  0% { transform: rotateY(0deg) scale(1); opacity: 1; }
+  100% { transform: rotateY(76deg) scale(0.97); opacity: 0.15; }
+}
+
+@keyframes flipInBackward {
+  0% { transform: rotateY(-42deg) scale(0.98); opacity: 0.25; }
+  100% { transform: rotateY(0deg) scale(1); opacity: 1; }
+}
+
+@keyframes slideOutLeft {
+  0% { transform: translateX(0); opacity: 1; }
+  100% { transform: translateX(-28px); opacity: 0.12; }
+}
+
+@keyframes slideInRight {
+  0% { transform: translateX(28px); opacity: 0.15; }
+  100% { transform: translateX(0); opacity: 1; }
+}
+
+@keyframes slideOutRight {
+  0% { transform: translateX(0); opacity: 1; }
+  100% { transform: translateX(28px); opacity: 0.12; }
+}
+
+@keyframes slideInLeft {
+  0% { transform: translateX(-28px); opacity: 0.15; }
+  100% { transform: translateX(0); opacity: 1; }
+}
+
+@keyframes einkRefreshFlash {
+  0% { filter: var(--canvas-filter) brightness(0.66) contrast(1.4); }
+  45% { filter: var(--canvas-filter) brightness(1.12) contrast(0.86); }
+  100% { filter: var(--canvas-filter); }
+}
+
+.anim-flip-out-next { animation: flipOutForward 0.2s cubic-bezier(0.32, 0, 0.67, 1) forwards; }
+.anim-flip-in-next { animation: flipInForward 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.anim-flip-out-prev { animation: flipOutBackward 0.2s cubic-bezier(0.32, 0, 0.67, 1) forwards; }
+.anim-flip-in-prev { animation: flipInBackward 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+.anim-slide-out-next { animation: slideOutLeft 0.15s ease-out forwards; }
+.anim-slide-in-next { animation: slideInRight 0.19s ease-out forwards; }
+.anim-slide-out-prev { animation: slideOutRight 0.15s ease-out forwards; }
+.anim-slide-in-prev { animation: slideInLeft 0.19s ease-out forwards; }
+
+.anim-eink-flash { animation: einkRefreshFlash 0.24s steps(2, end); }
+
+/* Gesture Fullscreen mode: hides chrome for pure gesture-driven reading */
+html.gesture-fullscreen #appHeader,
+html.gesture-fullscreen #mobileBottomNav,
+html.gesture-fullscreen #floatingReaderBar,
+html.gesture-fullscreen #zoomEdgeBar {
+  display: none !important;
+}
+
+html.gesture-fullscreen #libraryPanel {
+  display: none !important;
+}
+
+html.gesture-fullscreen #readerPanel {
+  display: flex !important;
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  z-index: 40;
+}
+
+html.gesture-fullscreen #scrollViewport {
+  padding-top: var(--sat);
+  padding-bottom: var(--sab);
+}
+
+@keyframes sheetSlideUp {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+.animate-sheet-up {
+  animation: sheetSlideUp 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
