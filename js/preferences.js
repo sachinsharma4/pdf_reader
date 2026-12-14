@@ -3,12 +3,42 @@
 // =====================================================================
 // DISPLAY THEMES & PAGE TRANSITIONS
 // =====================================================================
+
+function updateDisplayToggleIcon(themeKey) {
+  const btn = els.headerDisplayBtn || document.getElementById('headerDisplayBtn');
+  if (!btn) return;
+
+  const iconName = THEME_ICONS[themeKey] || 'sun-medium';
+  btn.setAttribute('title', `Theme: ${themeKey} (tap to cycle)`);
+  btn.setAttribute('aria-label', `Theme: ${themeKey}. Tap to switch theme`);
+
+  // Supports both Lucide SVG replacement and fresh <i data-lucide="..."> elements
+  if (window.lucide && typeof window.lucide.createIcons === 'function') {
+    btn.innerHTML = `<i data-lucide="${iconName}" class="lucide-icon-sm"></i>`;
+    window.lucide.createIcons({ root: btn });
+  } else {
+    const iconEl = btn.querySelector('i, svg');
+    if (iconEl) iconEl.setAttribute('data-lucide', iconName);
+  }
+}
+
+function cycleTheme() {
+  const list = Array.isArray(THEMES) && THEMES.length ? THEMES : ['paper', 'sepia', 'night'];
+  const currentIdx = list.indexOf(state.theme);
+  const nextTheme = list[(currentIdx + 1) % list.length];
+  applyTheme(nextTheme);
+  if (typeof showToast === 'function') {
+    showToast(`Theme: ${nextTheme}`);
+  }
+}
+
 function applyTheme(themeKey) {
   state.theme = THEMES.includes(themeKey) ? themeKey : 'paper';
   document.documentElement.setAttribute('data-theme', state.theme);
   if (els.pwaThemeColorMeta) {
     els.pwaThemeColorMeta.setAttribute('content', THEME_META_COLORS[state.theme] || '#ffffff');
   }
+  updateDisplayToggleIcon(state.theme);
   try {
     localStorage.setItem('fv_theme', state.theme);
   } catch (_) {}
