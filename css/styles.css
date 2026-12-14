@@ -272,3 +272,30 @@ html.gesture-fullscreen #scrollViewport {
 .animate-sheet-up {
   animation: sheetSlideUp 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
+
+/* Annotations */
+html:not(.annot-on) .annot-only { display: none !important; }
+.textLayer, .markLayer { position: absolute; inset: 0; overflow: hidden; }
+.textLayer { line-height: 1; pointer-events: none; z-index: 2; user-select: none; -webkit-user-select: none; }
+.textLayer span, .textLayer br { position: absolute; white-space: pre; color: transparent; transform-origin: 0 0; }
+.annot-selecting .textLayer { pointer-events: auto; user-select: text; -webkit-user-select: text; cursor: text; }
+.textLayer ::selection { background: rgba(37, 99, 235, 0.35); }
+.markLayer { pointer-events: none; z-index: 1; }
+.markLayer div { position: absolute; }
+#annotBar { position: fixed; bottom: calc(9rem + var(--sab)); left: 50%; transform: translateX(-50%); z-index: 25; display: flex; gap: 2px; padding: 4px; max-width: 96vw; border-radius: 14px; background: var(--bg-surface); border: 1px solid var(--border-subtle); }
+html:has(#scrollViewport.hidden) #annotBar, html:has(#readerPanel.hidden) #annotBar { display: none; }
+#annotBar button, .annot-row button { min-height: 40px; padding: 0 10px; border-radius: 10px; font-size: 12px; }
+.annot-selecting #annotBar [data-a="select"] { background: var(--accent); color: var(--bg-surface); }
+#annotColor { width: 36px; height: 40px; background: none; }
+#annotPanel { position: fixed; inset: 0; z-index: 45; display: flex; flex-direction: column; gap: 8px; padding: calc(8px + var(--sat)) 8px calc(8px + var(--sab)); background: var(--bg-surface); }
+#annotPanel[hidden] { display: none; }
+.annot-row { display: flex; gap: 4px; overflow-x: auto; flex-shrink: 0; }
+#annotEditor, #annotPreview { flex: 1; min-height: 0; overflow: auto; padding: 10px; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--bg-elevated); color: var(--text-primary); }
+#annotPreview h2 { font-weight: 700; margin: 8px 0; }
+#annotPreview ul { list-style: disc; padding-left: 20px; }
+.boxLayer { position: absolute; inset: 0; z-index: 3; display: none; touch-action: none; cursor: crosshair; }
+.annot-boxing .boxLayer { display: block; }
+.boxLayer div { position: absolute; display: none; border: 2px dashed #2563eb; background: rgba(37, 99, 235, 0.12); }
+.annot-boxing #annotBar [data-a="box"] { background: var(--accent); color: var(--bg-surface); }
+#annotBar { overflow-x: auto; }
+#annotPreview img { max-width: 100%; }
